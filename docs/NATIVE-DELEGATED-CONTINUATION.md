@@ -46,8 +46,11 @@ The credential-owning service can call `runShopCheckoutApproval(scope,
 commandId, context, sign)` once an original request is verified. It obtains the
 original-bound challenge, uses the supplied signer and the native proof and
 FINALIZE claims, then verifies the signed receipt for a PERMIT. It returns the
-original ID and recorded approval or decline status. An interruption ends the
-run. Once a proof is retained, another run refuses before signing or provider
+original ID and recorded approval or decline status. If the provider's proof
+acknowledgement was retained before interruption and FINALIZE was never prepared,
+the credential owner can call the same entry point to resume. It re-verifies the
+current request and continues at FINALIZE without signing or sending proof again.
+An unobserved proof or a retained FINALIZE makes a repeat refuse before provider
 I/O. Use the original's recovery path for an uncertain dispatch. The credential
 owner supplies the signer and initiates the call on the server.
 

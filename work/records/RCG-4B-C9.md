@@ -405,3 +405,20 @@ reviews cleared the change. The disposable database and TLS peer were retired.
 The Rifare primary checkout was the sole writer with
 zero linked worktrees. The real credential owner still needs to supply and
 invoke the signer against the enrolled provider.
+
+### Resume after a recorded proof
+
+The server-owned runner can resume after the provider's proof acknowledgement
+is retained and before FINALIZE is prepared. It re-verifies the current request
+and uses the existing native FINALIZE claim. It leaves proof input and signer
+custody alone. It refuses if the proof is still unobserved or a FINALIZE intent
+already exists. Uncertain dispatches continue to use their original recovery path.
+
+At `fec9dd6`, the standalone build, 164 development tests and 17 compiled
+continuation groups passed. A prepared proof alone produced no extra calls.
+After its acknowledgement was retained and the session closed, two resumed
+calls produced one successful approval, one FINALIZE and one receipt retrieval.
+The recorded proof and its acknowledgement stayed unchanged. Neither resumed
+call invoked the signer or transmitted proof. Both independent source reviews
+cleared the change. The disposable PostgreSQL database and TLS peer were
+retired. Rifare had one primary checkout and zero linked worktrees.
