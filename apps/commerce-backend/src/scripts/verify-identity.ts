@@ -7,7 +7,7 @@ import type { ExecArgs } from "@medusajs/framework/types";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createApiKeysWorkflow, createProductsWorkflow, createRegionsWorkflow,
-  createSalesChannelsWorkflow, linkSalesChannelsToApiKeyWorkflow,
+  createSalesChannelsWorkflow, createShippingProfilesWorkflow, linkSalesChannelsToApiKeyWorkflow,
 } from "@medusajs/medusa/core-flows";
 
 const origin = "http://127.0.0.1:19037";
@@ -119,12 +119,21 @@ export default async function verifyIdentity({ container }: ExecArgs) {
   const { result: [shopRegion] } = await createRegionsWorkflow(container).run({
     input: { regions: [{ name: "Identity shop US", currency_code: "usd", countries: ["us"], automatic_taxes: false }] },
   });
+  const [shopStore] = await container.resolve(Modules.STORE).listStores();
+  let [shippingProfile] = await container.resolve(Modules.FULFILLMENT).listShippingProfiles({ type: "default" });
+  if (!shippingProfile) {
+    const { result } = await createShippingProfilesWorkflow(container).run({
+      input: { data: [{ name: "Identity shop default", type: "default" }] },
+    });
+    shippingProfile = result[0];
+  }
   await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: keys[0].id, add: [shopChannel.id] } });
   const { result: [shopProduct, hiddenProduct] } = await createProductsWorkflow(container).run({
     input: { products: [shopChannel, otherChannel].map((channel, index) => ({
       title: `Shop product ${suffix} ${index}`, status: ProductStatus.PUBLISHED, sales_channels: [{ id: channel.id }],
+      shipping_profile_id: shippingProfile.id,
       options: [{ title: "Size", values: ["One"] }],
-      variants: [{ title: "One", manage_inventory: false, options: { Size: "One" }, prices: [{ currency_code: "usd", amount: 12 }] }],
+      variants: [{ title: "One", manage_inventory: false, options: { Size: "One" }, prices: [{ currency_code: "usd", amount: 12.34 }] }],
     })) },
   });
   const server = spawn(process.execPath, ["run.mjs", "start", "--port", "19037"], {
@@ -132,6 +141,7 @@ export default async function verifyIdentity({ container }: ExecArgs) {
       RIFARE_IDENTITY_PROVIDER: "synthetic-oidc", RIFARE_OIDC_ISSUER: issuer, RIFARE_OIDC_CLIENT_ID: clientId,
       RIFARE_SHOP_CUSTOMER_SIGN_IN: "true", RIFARE_CATALOG_PUBLISHABLE_KEY: keys[0].token,
       RIFARE_SHOP_CART_REGION_ID: shopRegion.id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: shopChannel.id,
+      RIFARE_MERCHANT_NAMESPACE: "identity-fixture", RIFARE_NATIVE_STORE_ID: shopStore.id,
       RIFARE_OIDC_CLIENT_SECRET: clientSecret, RIFARE_OIDC_CALLBACK_URL: callback, RIFARE_OIDC_SIGNING_ALG: "RS256" },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -371,11 +381,33 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal(owned.customer_id, customer.id);
     assert.equal(accountCart.region_id, shopRegion.id);
     assert.equal(accountCart.sales_channel_id, shopChannel.id);
-    assert.equal(Number(accountCart.subtotal), 12);
+    assert.equal(Number(accountCart.subtotal), 12.34);
     assert.equal(accountCart.items.length, 1);
     assert.equal(accountCart.email, undefined);
     assert.equal((await request(accountCartRead, { cookie: freshSetup })).status, 404);
     assert.equal((await request(accountCartRead, { token: repeated.value.token })).status, 401);
+    const reviewUrl = shopCartPath + "/review?id=" + accountCart.id;
+    assert.equal((await request(reviewUrl)).status, 401);
+    assert.equal((await request(reviewUrl, { cookie: freshSetup })).status, 403);
+    assert.equal((await request(reviewUrl + "&total=0", { cookie: shopCookie })).status, 403);
+    const review = await request(reviewUrl, { cookie: shopCookie });
+    assert.equal(review.status, 200);
+    assert.equal(review.headers.get("cache-control"), "no-store");
+    assert.deepEqual(Object.keys(review.value).sort(), ["currency", "observed_at", "shipping_pending", "totals"]);
+    assert.ok(Number.isFinite(Date.parse(review.value.observed_at)));
+    assert.equal(review.value.currency, "usd");
+    assert.equal(review.value.shipping_pending, true);
+    assert.equal(review.value.totals.total, "12.34");
+    const nativeObservation = await request(`/store/rifare/cart-observations/${accountCart.id}`, { token: repeated.value.token });
+    assert.equal(nativeObservation.status, 200);
+    assert.equal(nativeObservation.value.observation.semantics, "OBSERVATION_ONLY");
+    for (const [field, total] of Object.entries(review.value.totals)) {
+      assert.equal(total, nativeObservation.value.observation.facts.totals[field]);
+      assert.equal(typeof total, "string");
+    }
+    const afterReview = await nativeCartService.retrieveCart(accountCart.id);
+    assert.deepEqual(afterReview.updated_at, owned.updated_at);
+    checks.push("shop-review-reuses-native-exact-totals-without-cart-writes");
     const guestCart = await nativeCartService.createCarts({
       region_id: shopRegion.id, sales_channel_id: shopChannel.id, currency_code: "usd",
     });
@@ -384,7 +416,7 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     const appended = await changeShopCart({ ...addShopItem, cart_id: accountCart.id }, shopCookie);
     assert.equal(appended.status, 200);
     assert.equal(appended.value.cart.items[0].quantity, 2);
-    assert.equal(Number(appended.value.cart.subtotal), 24);
+    assert.equal(Number(appended.value.cart.subtotal), 24.68);
     const otherCart = (await changeShopCart(addShopItem, shopCookie)).value.cart;
     const remove = { action: "remove", cart_id: accountCart.id, line_id: otherCart.items[0].id };
     assert.equal((await changeShopCart(remove, shopCookie)).status, 404);
@@ -406,6 +438,9 @@ export default async function verifyIdentity({ container }: ExecArgs) {
       { ...cartScope, customer_id: created[0].id },
     ]);
     await nativeCartService.updateCarts(closed.id, { completed_at: new Date() });
+    for (const excluded of [closed, differentChannel, differentRegion, guestCart]) {
+      assert.equal((await request(shopCartPath + "/review?id=" + excluded.id, { cookie: shopCookie })).status, 403);
+    }
     assert.equal((await request(shopCartPath)).status, 401);
     assert.equal((await request(shopCartPath, { token: repeated.value.token })).status, 401);
     assert.equal((await request(shopCartPath + "?page=0&page=1", { cookie: shopCookie })).status, 403);

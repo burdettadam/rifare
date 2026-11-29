@@ -1,7 +1,9 @@
 import { shopCartScript } from "./cart";
 import { shopIdentityScript } from "./identity-ui";
 
-export function catalogPage(key: string, nonce: string, cart?: { region: string; channel: string }, signIn = false) {
+export function catalogPage(
+  key: string, nonce: string, cart?: { region: string; channel: string }, signIn = false, review = false,
+) {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -28,6 +30,9 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
   #variants:has(button), #cart-items, #saved-account-carts { list-style: none; margin: 0 0 1rem; padding: 0; }
   #saved-account-carts li { margin-block: .5rem; }
   #cart-recovery { margin-top: 1.5rem; }
+  #cart-review { margin-top: 1.5rem; }
+  #review-amounts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1rem; }
+  #review-amounts dd { margin: 0; text-align: right; }
   :is(#variants, #cart-items) li:has(button) { display: flex; gap: 1rem; align-items: center;
     justify-content: space-between; flex-wrap: wrap; padding-block: .75rem; border-bottom: 1px solid #cdd6ca; }
   #cart { max-width: 46rem; overflow-wrap: anywhere; }
@@ -41,7 +46,7 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
   [hidden] { display: none; }
 </style>
 <body data-publishable-key="${key}" data-cart-region="${cart?.region ?? ""}" data-cart-channel="${cart?.channel ?? ""}"
-  data-customer-sign-in="${signIn}">
+  data-customer-sign-in="${signIn}" data-cart-review="${review}">
   <header>
     <span>Rifare</span>
     <div>
@@ -70,6 +75,12 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
     <section id="cart" aria-label="Shopping cart" hidden>
       <ul id="cart-items" aria-label="Cart items"></ul>
       <p id="cart-subtotal" hidden></p>
+      <button id="review-cart" type="button" hidden>Review totals</button>
+      <section id="cart-review" aria-labelledby="cart-review-title" hidden>
+        <h2 id="cart-review-title">Current totals</h2>
+        <p id="cart-review-status" role="status"></p>
+        <dl id="review-amounts"></dl>
+      </section>
       <button id="find-account-carts" type="button" hidden>Find an account cart</button>
       <section id="cart-recovery" aria-labelledby="cart-recovery-title" hidden>
         <h2 id="cart-recovery-title">Open account carts</h2>

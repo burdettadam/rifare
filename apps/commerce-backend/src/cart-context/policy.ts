@@ -26,7 +26,9 @@ export function cartId(value: unknown): string {
 /** Guest capability access is retained only for known guest state. Missing
  * customer records cannot turn an account cart into an anonymous cart.
  */
-export async function checkCartAccess(req: MedusaRequest, id: string, requireOwner = false) {
+export async function checkCartAccess(
+  req: MedusaRequest, id: string, requireOwner = false, verifiedChannels?: readonly string[],
+) {
   const cart = await req.scope.resolve(Modules.CART).retrieveCart(cartId(id), {
     select: ["id", "customer_id", "sales_channel_id"],
   });
@@ -41,7 +43,7 @@ export async function checkCartAccess(req: MedusaRequest, id: string, requireOwn
   if (customer.has_account === true || requireOwner) {
     // The cross-customer native HTTP fault removes this exact ownership refusal.
     if (customer.has_account !== true || !actor || cart.customer_id !== actor) throw unavailable();
-    const channels = (req as AuthenticatedMedusaRequest).publishable_key_context?.sales_channel_ids;
+    const channels = verifiedChannels ?? (req as AuthenticatedMedusaRequest).publishable_key_context?.sales_channel_ids;
     if (!cart.sales_channel_id || !channels?.includes(cart.sales_channel_id)) throw unavailable();
   } else if (customer.has_account !== false) throw unavailable();
   return cart;

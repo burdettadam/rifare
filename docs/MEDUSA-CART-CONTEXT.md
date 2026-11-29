@@ -76,6 +76,12 @@ Responses use `Cache-Control: no-store` and contain:
 | `contact_digest` | Commitment to the fixed email/address projection, without returning its plaintext |
 | `facts_digest` | SHA-256 over deterministic serialization of the entire closed facts object |
 
+The shop's **Review totals** uses the same observer with the current customer
+cookie and the server-verified shop region and channel. The shop response
+contains six totals, currency, observation time, and shipping selection
+status. Cart access through the Store API still uses its native publishable
+key context.
+
 Collections are sorted by native row ID, preserving distinct lines for the same
 variant. Optional text becomes explicit null; required records/fields and duplicate
 IDs fail closed. The serializer is maintained `safe-stable-stringify` 2.5.0,

@@ -109,6 +109,10 @@ export const shopCartScript = `
       const lines = document.querySelector("#cart-items");
       const subtotal = document.querySelector("#cart-subtotal");
       const items = cart?.items ?? [];
+      const review = document.querySelector("#review-cart");
+      document.querySelector("#cart-review").hidden = true;
+      review.hidden = !accountCart || !items.length || document.body.dataset.cartReview !== "true";
+      review.onclick = () => cartAction(() => reviewCart(cart.id));
       lines.replaceChildren(...items.map((item) => {
         const line = document.createElement("li");
         const description = document.createElement("span");
@@ -126,8 +130,41 @@ export const shopCartScript = `
       document.querySelector("#cart").hidden = false;
     }
 
+    async function reviewCart(id) {
+      const panel = document.querySelector("#cart-review");
+      const message = document.querySelector("#cart-review-status");
+      const amounts = document.querySelector("#review-amounts");
+      panel.hidden = false;
+      amounts.replaceChildren();
+      message.textContent = "Reading cart totals…";
+      try {
+        const response = await fetch("/shop/account/cart/review?" + new URLSearchParams({ id }), { redirect: "error" });
+        if (!response.ok) throw new Error();
+        const review = await response.json();
+        const currency = review.currency.toUpperCase();
+        const labels = [
+          ["Subtotal", "subtotal"], ["Shipping", "shipping_total"], ["Tax", "tax_total"],
+          ["Discounts", "discount_total"], ["Credits", "credit_line_total"], ["Total", "total"],
+        ];
+        amounts.replaceChildren(...labels.flatMap(([label, field]) => {
+          const term = document.createElement("dt");
+          term.textContent = label;
+          const value = document.createElement("dd");
+          value.textContent = field === "shipping_total" && review.shipping_pending
+            ? "Pending selection" : review.totals[field] + " " + currency;
+          return [term, value];
+        }));
+        const time = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" }).format(new Date(review.observed_at));
+        message.textContent = "As of " + time + (review.shipping_pending
+          ? ". The total can change after shipping is selected." : ".");
+      } catch {
+        message.textContent = "Cart totals could not load. Try again.";
+      }
+    }
+
     async function removeLine(cartId, lineId) {
       await cartAction(async () => {
+        document.querySelector("#cart-review").hidden = true;
         if (!/^[a-zA-Z0-9_-]{1,128}$/.test(lineId) || !await readCart(cartId)) throw new Error();
         const response = accountCart
           ? await accountCartChange({ action: "remove", cart_id: cartId, line_id: lineId })
