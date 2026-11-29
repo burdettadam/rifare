@@ -47,6 +47,30 @@ privacy/restore, dependency/license obligations and receiving-operator transfer.
 Preserve actual review/authorization gates; no routine edit requires rehashing
 all installed vendor files or repeating every fault/restore campaign.
 
+## Native post-purchase coverage
+
+Use Medusa Admin and its native records for the ordinary merchant operations
+covered below. The [compiled PostgreSQL rehearsal](../work/records/COMMERCE-ENGINE-03.md#current-medusa-post-purchase-coverage)
+used the System payment provider and manual fulfillment. Public order and return
+routes remain held.
+
+| Requirement | Local native evidence | Work remaining |
+| --- | --- | --- |
+| Returns | Partial receipt restocked only the received unit. A separate partial refund was recorded on the original payment. | Qualify paid-unit allocation, mixed resolutions, and real carrier, warehouse and refund handling. |
+| Exchanges | The draft left stock alone. Confirmation reserved one replacement on the original order. Receiving restocked only the returned unit. | Verify price differences, additional payment or credit, multi-step lineage and instant-exchange mandates. |
+| Order changes | An equal-price edit replaced one unfulfilled item and moved its reservation. The order and payment IDs and order total stayed stable. A separate cancellation released its own reservation. | Verify price-changing edits, payment adjustments, and changes after fulfillment. |
+| Claims and support | Native claims covered replacement reservation and release, receipt of a returned unit, and refusals for invalid items and quantities. Native order and fulfillment records give staff operational facts. | Restore verified case ownership, channel and message history, human handoff and governed outbound actions before enabling connected support. |
+| Loyalty | Native promotions applied a price discount in the fixture. | Implement or integrate a qualified points ledger with accrual, reservation, redemption, reversal and original-outcome recovery. |
+
+The refund verifier reproduced a provider success followed by a workflow error.
+In the active-claim fixture, recovery under the original key after clearing the
+claim recorded the missing bookkeeping once. In the canceled-order fixture,
+repeating that key preserved one provider refund while bookkeeping remained
+unresolved. Keep the original refund identity when investigating an uncertain
+outcome and confirm the provider result before retrying. Live refunds require
+original-outcome reconciliation with the selected payment provider, including
+canceled orders.
+
 ## Standalone runtime dependency review
 
 At `12f2488`, the retained Windows standalone build from `1af53ea` had
