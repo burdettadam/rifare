@@ -117,7 +117,7 @@ native run at that revision reached 15 continuation checks before
 failing a request observation time check. The `7a92d90` run passed all
 19 continuation checks with synthetic mTLS, including lost proof and
 FINALIZE acknowledgement recovery. Its separate payment suite passed
-four checks before a request currentness refusal. The Linux payment
+five checks before a request currentness refusal. The Linux payment
 suite remains incomplete and the two refusals require diagnosis.
 All disposable databases, containers, and build mounts were retired.
 The pinned Protocol fixture stayed in its existing local custody.
