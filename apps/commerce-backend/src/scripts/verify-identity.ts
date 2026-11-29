@@ -397,6 +397,41 @@ export default async function verifyIdentity({ container }: ExecArgs) {
       })).status, 503);
     }
     checks.push("shop-account-cart-uses-native-owner-channel-prices-and-preserves-holds");
+    const cartScope = { customer_id: customer.id, region_id: shopRegion.id, sales_channel_id: shopChannel.id, currency_code: "usd" };
+    const eligible = await nativeCartService.createCarts(Array.from({ length: 11 }, () => ({ ...cartScope })));
+    const [closed, differentChannel, differentRegion, anotherCustomer] = await nativeCartService.createCarts([
+      cartScope,
+      { ...cartScope, sales_channel_id: otherChannel.id },
+      { ...cartScope, region_id: "reg_DIFFERENT" },
+      { ...cartScope, customer_id: created[0].id },
+    ]);
+    await nativeCartService.updateCarts(closed.id, { completed_at: new Date() });
+    assert.equal((await request(shopCartPath)).status, 401);
+    assert.equal((await request(shopCartPath, { token: repeated.value.token })).status, 401);
+    assert.equal((await request(shopCartPath + "?page=0&page=1", { cookie: shopCookie })).status, 403);
+    assert.equal((await request(accountCartRead + "&page=0", { cookie: shopCookie })).status, 403);
+    const firstPage = await request(shopCartPath, { cookie: shopCookie });
+    const secondPage = await request(shopCartPath + "?page=1", { cookie: shopCookie });
+    assert.equal(firstPage.status, 200);
+    assert.equal(secondPage.status, 200);
+    assert.equal(firstPage.value.has_more, true);
+    assert.equal(secondPage.value.has_more, false);
+    assert.equal(firstPage.value.carts.length, 10);
+    const listed = [...firstPage.value.carts, ...secondPage.value.carts];
+    assert.equal(listed.length, 13);
+    assert.deepEqual(new Set(listed.map((entry) => entry.id)),
+      new Set([accountCart.id, otherCart.id, ...eligible.map(({ id }) => id)]));
+    for (const entry of listed) {
+      assert.deepEqual(Object.keys(entry).sort(), ["created_at", "id"]);
+      assert.ok(Number.isFinite(Date.parse(entry.created_at)));
+    }
+    const excluded = [guestCart, closed, differentChannel, differentRegion, anotherCustomer];
+    for (const cart of excluded) {
+      assert.equal((await request(shopCartPath + "?id=" + cart.id, { cookie: shopCookie })).status, 404);
+    }
+    const ownList = await request(shopCartPath, { cookie: freshSetup });
+    assert.deepEqual(ownList.value.carts.map(({ id }: { id: string }) => id), [anotherCustomer.id]);
+    checks.push("shop-account-cart-recovery-lists-only-open-owned-carts");
     const priorAccountMetadata = (await auth.retrieveAuthIdentity(customerClaims.auth_identity_id)).app_metadata;
     try {
       await auth.updateAuthIdentities({ id: customerClaims.auth_identity_id, app_metadata: { customer_id: null } });

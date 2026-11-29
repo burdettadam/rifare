@@ -36,8 +36,12 @@ async function accountCartScope(req: AuthenticatedMedusaRequest) {
 
 type AccountScope = Awaited<ReturnType<typeof accountCartScope>>;
 
+function scopeFilters(scope: AccountScope) {
+  return { customer_id: scope.customer, region_id: scope.region, sales_channel_id: scope.channel };
+}
+
 function ownedCartFilters(scope: AccountScope, id: string) {
-  return { id, customer_id: scope.customer, region_id: scope.region, sales_channel_id: scope.channel, completed_at: null };
+  return { ...scopeFilters(scope), id, completed_at: null };
 }
 
 async function accountCartView(req: AuthenticatedMedusaRequest, scope: AccountScope, id: string) {
@@ -114,8 +118,24 @@ function cartFailure(res: MedusaResponse, error: unknown) {
 
 export async function readAccountCart(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   try {
-    if (Object.keys(req.query ?? {}).length !== 1) throw unavailable();
-    res.json(await accountCartView(req, await accountCartScope(req), cartId(req.query.id)));
+    const query = req.query ?? {};
+    const keys = Object.keys(query);
+    const scope = await accountCartScope(req);
+    if (keys.length === 1 && keys[0] === "id") {
+      res.json(await accountCartView(req, scope, cartId(query.id)));
+      return;
+    }
+    let page = 0;
+    if (keys.length) {
+      if (keys.length !== 1 || typeof query.page !== "string" || !/^\d{1,6}$/.test(query.page)) throw unavailable();
+      page = Number(query.page);
+    }
+    const size = 10;
+    const carts = await req.scope.resolve(Modules.CART).listCarts(
+      { ...scopeFilters(scope), completed_at: { $eq: null } },
+      { select: ["id", "created_at"], order: { created_at: "DESC", id: "DESC" }, skip: page * size, take: size + 1 },
+    );
+    res.json({ carts: carts.slice(0, size).map(({ id, created_at }) => ({ id, created_at })), has_more: carts.length > size });
   } catch (error) {
     cartFailure(res, error);
   }

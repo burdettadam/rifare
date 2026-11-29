@@ -25,7 +25,9 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
   #details img { margin-block: 0 1.25rem; }
   #description { white-space: pre-wrap; }
   #back { display: inline-block; margin-bottom: 1rem; }
-  #variants:has(button), #cart-items { list-style: none; margin: 0 0 1rem; padding: 0; }
+  #variants:has(button), #cart-items, #saved-account-carts { list-style: none; margin: 0 0 1rem; padding: 0; }
+  #saved-account-carts li { margin-block: .5rem; }
+  #cart-recovery { margin-top: 1.5rem; }
   :is(#variants, #cart-items) li:has(button) { display: flex; gap: 1rem; align-items: center;
     justify-content: space-between; flex-wrap: wrap; padding-block: .75rem; border-bottom: 1px solid #cdd6ca; }
   #cart { max-width: 46rem; overflow-wrap: anywhere; }
@@ -68,6 +70,14 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
     <section id="cart" aria-label="Shopping cart" hidden>
       <ul id="cart-items" aria-label="Cart items"></ul>
       <p id="cart-subtotal" hidden></p>
+      <button id="find-account-carts" type="button" hidden>Find an account cart</button>
+      <section id="cart-recovery" aria-labelledby="cart-recovery-title" hidden>
+        <h2 id="cart-recovery-title">Open account carts</h2>
+        <p id="cart-recovery-status" role="status"></p>
+        <ul id="saved-account-carts" aria-label="Saved account carts"></ul>
+        <button id="previous-account-carts" type="button" hidden>Previous carts</button>
+        <button id="next-account-carts" type="button" hidden>More carts</button>
+      </section>
     </section>
     <ul id="products" aria-label="Products"></ul>
     <nav aria-label="Catalog pages" hidden>
