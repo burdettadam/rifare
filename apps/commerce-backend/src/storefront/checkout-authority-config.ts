@@ -121,7 +121,7 @@ export async function shopAuthorityResolver(scope: Scope): Promise<ShopCheckoutA
   if (mounted.path === path) return mounted.resolver;
 }
 
-async function openShopContinuation(scope: Scope, commandId: string, context: Context, managedRun: boolean) {
+async function selectRetainedShopAuthority(scope: Scope, commandId: string, context: Context, managedRun: boolean) {
   const actor = Object.freeze({ ...context.actor });
   const salesChannelIds = [...context.salesChannelIds];
   const captured: Context = { actor, salesChannelIds };
@@ -134,7 +134,13 @@ async function openShopContinuation(scope: Scope, commandId: string, context: Co
   if (!resolve) throw invalid();
   const binding = await resolve(Object.freeze({ actor, commandId, channel: salesChannelIds[0],
     correlation: authority_start.correlation }));
-  if (!binding?.receiptVerifier) throw invalid();
+  if (!binding) throw invalid();
+  return { journal, captured, binding, proof_observed };
+}
+
+async function openShopContinuation(scope: Scope, commandId: string, context: Context, managedRun: boolean) {
+  const { journal, captured, binding, proof_observed } = await selectRetainedShopAuthority(scope, commandId, context, managedRun);
+  if (!binding.receiptVerifier) throw invalid();
   const session = await journal.openRetainedContinuation(commandId, captured, binding.transport, binding.verifier, binding.receiptVerifier);
   return { session, proof_observed };
 }
@@ -142,6 +148,19 @@ async function openShopContinuation(scope: Scope, commandId: string, context: Co
 /** For a server-owned proof consumer with verified native customer context. */
 export async function openShopCheckoutContinuation(scope: Scope, commandId: string, context: Context) {
   return (await openShopContinuation(scope, commandId, context, false)).session;
+}
+
+/** The credential owner supplies the exact proof for a claimed, unobserved submission. */
+export async function recoverShopCheckoutProof(scope: Scope, commandId: string, context: Context, input: Uint8Array) {
+  if (!(input instanceof Uint8Array) || !input.byteLength || input.byteLength > 262144) throw invalid();
+  const proof = Buffer.from(input);
+  try {
+    const { journal, captured, binding, proof_observed } = await selectRetainedShopAuthority(scope, commandId, context, false);
+    if (proof_observed) throw invalid();
+    const recovery = await journal.openContinuationRecovery(commandId, captured, binding.transport, binding.verifier, binding.receiptVerifier);
+    try { return await recovery.recoverProof(proof); }
+    finally { recovery.close(); }
+  } finally { proof.fill(0); }
 }
 
 /** The server's credential owner initiates this evidence-only continuation. */

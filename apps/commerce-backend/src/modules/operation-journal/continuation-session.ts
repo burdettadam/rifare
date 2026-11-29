@@ -180,17 +180,19 @@ async function bindContinuation(journal: OperationJournalService, captured: Cont
           captured, requestVerifier, cancellation.signal); guard();
       });
     },
-    async recoverProof(input: Uint8Array, challenge: unknown) {
+    async recoverProof(input: Uint8Array, challenge?: unknown) {
       guard();
       if (!(input instanceof Uint8Array) || !input.byteLength || input.byteLength > 262144) unavailable();
       const proof = Buffer.from(input), digest = "sha256:" + createHash("sha256").update(proof).digest("hex");
       try {
         await checkOrigin();
         await owner.checkAuthorityProofRecovery.call(journal, commandId, digest, captured); guard();
+        const bound = challenge === undefined ? await native.recover() : challenge;
+        guard();
         const result = await owner.prepareAuthorityProof.call(journal, commandId, proof, captured, undefined, cancellation.signal);
         if (!result.recovery_only || closed) { result.prepared.close(); unavailable(); }
         forms.add(result.prepared);
-        return submit(result.prepared, challenge, async () => {
+        return submit(result.prepared, bound, async () => {
           await checkOrigin(); await owner.checkAuthorityProofRecovery.call(journal, commandId, digest, captured); guard();
         });
       } finally { proof.fill(0); }
