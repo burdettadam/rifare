@@ -44,6 +44,7 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
     <span>Rifare</span>
     <div>
       <a id="cart-link" href="/shop?cart=1" hidden>Cart</a>
+      <a id="account-cart-link" href="/shop?cart=account" hidden>Account cart</a>
       <span id="account-state" role="status"></span>
       <button id="sign-in" type="button" hidden>Sign in</button>
       <button id="create-account" type="button" hidden>Create account</button>
@@ -83,6 +84,8 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
     const key = document.body.dataset.publishableKey;
     const limit = 24;
     const params = new URLSearchParams(location.search);
+    const accountCart = document.body.dataset.customerSignIn === "true" &&
+      (params.get("cart") === "account" || params.get("basket") === "account");
     const initialOffset = Number(params.get("offset"));
     let offset = Number.isSafeInteger(initialOffset) && initialOffset >= 0 && initialOffset % limit === 0
       ? initialOffset : 0;
@@ -91,6 +94,7 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
       const query = new URLSearchParams();
       if (pageOffset) query.set("offset", pageOffset);
       if (productId) query.set("product", productId);
+      if (accountCart) query.set("basket", "account");
       return query.size ? "/shop?" + query : "/shop";
     }
 
@@ -221,7 +225,7 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
 
     previous.addEventListener("click", () => loadPage(offset - limit));
     next.addEventListener("click", () => loadPage(offset + limit));
-    if (cartEnabled && params.get("cart") === "1") showCart();
+    if (cartEnabled && (params.get("cart") === "1" || accountCart && params.get("cart") === "account")) showCart();
     else if (params.has("product")) showProduct(params.get("product"));
     else loadPage(offset);
   </script>

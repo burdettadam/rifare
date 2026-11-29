@@ -30,8 +30,12 @@ an unrelated line or address through the native service interfaces.
 
 `POST /store/carts/:id/customer` cannot perform a transfer. Requests reaching its
 hold receive HTTP 503; native authentication/current-association checks may refuse
-earlier. This profile does not implement guest claiming or customer transfer.
-Create a cart while signed in to obtain a native customer association. Existing completion, payment mutations,
+earlier. The installed transfer workflow reads the cart before taking its write
+lock. Guest claiming requires a current guest-ownership check at the write
+boundary. The shop's account cart starts with a new native cart created for the
+current signed-in customer. Its existing-cart mutations recheck ownership and
+scope inside Medusa's lock and refuse linked orders or payment collections.
+Existing completion, payment mutations,
 public order/return and payment-hook holds remain unchanged.
 
 ## Observation API
