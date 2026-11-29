@@ -173,6 +173,30 @@ correlation. Keep the transport key and file in the deployment operator's
 existing private custody. Hosted enablement depends on provider enrollment and
 connected qualification.
 
+### Inputs for connected qualification
+
+The delegated-use operator confirms the selected build, the enabled managed
+caller listener, its canonical HTTPS origin, and the CA chain. Confirm
+enrollment for the exact Rifare workload URI and client certificate fingerprint,
+with command, request retrieval, proof submission, and original-result recovery
+rights for the selected organization. Supply the request and receipt signing
+trust and the grant ID, revision, and terms digest through the existing
+operator custody channels.
+
+The Rifare operator matches the enrollment to the hosted merchant, store,
+sales channel, native customer, and auth identity. The mounted transport
+expects a PEM client key under the operator's custody. The credential owner
+separately supplies the managed proof signer and keeps the original proof
+available for explicit acknowledgement recovery. Confirm the chosen transport
+key custody model before enabling the mounted binding.
+
+Exercise one signed-in original through START, verified request retrieval,
+proof, FINALIZE, and receipt verification. Recover the same result and receipt
+from retained IDs and digests after a lost response. Confirm the checkout,
+payment, refund, and cancellation holds through the same staging ingress.
+The [Marty managed caller contract](https://github.com/ElevenID/marty-ui/blob/c8345137df6e5bad4bf4bc1e0ee7c50874d249b2/rust/services/delegated-use/README.md#optional-managed-machine-caller-surface)
+defines the four routes and authenticated transport profile.
+
 ## Persistence and privacy
 
 Generated migration `20261123121939` adds sixteen nullable continuation columns.
