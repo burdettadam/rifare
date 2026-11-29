@@ -8,8 +8,9 @@ the older diagnostic application before complete scenario equivalence (ADR-0093)
 2. Obtain the real provider endpoint and enrolled Rifare caller from the provider
    worker, then qualify the connected identity/delegation path. Shared login alone
    does not authorize a purchase.
-3. Deliver the customer-facing Medusa journey and map remaining returns, exchanges,
-   order changes, support and loyalty requirements to upstream capabilities.
+3. Extend the [customer catalog](DEVELOPMENT.md#customer-catalog) with product
+   details, cart and customer sign-in. Map returns, exchanges, order changes,
+   support and loyalty requirements to upstream capabilities.
 4. Qualify deployment, durability, receiving-operator transfer, dependency/license
    obligations and production acceptance before enabling real commerce effects.
 

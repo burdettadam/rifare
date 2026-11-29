@@ -1,6 +1,6 @@
 # Medusa HTTPS staging candidate
 
-## Current compiled candidate
+## Compiled sign-in candidate
 
 The exact post-renewal source at `6a8e73e` built the standalone backend,
 Admin, and all nine shared authority modules. The runtime builder verified
@@ -13,7 +13,21 @@ PostgreSQL database and a synthetic provider. A separate loopback run with
 the staging profile migrated a fresh database and returned 200 for health
 and Admin. Checkout completion with a disposable Store key returned the
 503 identity hold. Both databases and their test processes were retired.
-The current build still needs hosted HTTPS and connected-provider checks.
+Hosted HTTPS and connected-provider checks remain open.
+
+## Optional customer catalog
+
+The compiled `/shop` route returned 404 with no publishable key configured.
+With a disposable channel key, the native Store API supplied 25 published
+products across two pages. Browser checks verified unique products, draft
+and other-channel exclusion, keyboard pagination, retry after a failed
+page request, title rendering as text, and a 375 px layout. All catalog
+requests in the browser rehearsal were same-origin GETs. The fixture
+database and process were retired.
+
+The catalog setup uses Medusa's native channel filtering. The
+[development guide](../../docs/DEVELOPMENT.md#customer-catalog) records
+the single-channel behavior. Hosted storefront and purchase checks remain open.
 
 ## Staging profile and prior rehearsals
 
