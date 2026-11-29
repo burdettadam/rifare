@@ -9,7 +9,7 @@ the older diagnostic application before complete scenario equivalence (ADR-0093)
    worker, then qualify the connected identity/delegation path. Shared login alone
    does not authorize a purchase.
 3. Connect [guest cart preparation and shop sign-in](DEVELOPMENT.md#customer-catalog)
-   to account setup, cart association, and the qualified checkout flow.
+   to cart association and the qualified checkout flow.
    Map returns, exchanges, order changes,
    support and loyalty requirements to upstream capabilities.
 4. Qualify deployment, durability, receiving-operator transfer, dependency/license

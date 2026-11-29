@@ -46,5 +46,17 @@ The compiled native verifier passed 34 checks with disposable PostgreSQL.
 It covered concurrent shop and API callbacks, failed shop login, expiry,
 duplicate cookies, current association withdrawal, local sign-out and
 the retained commerce holds. All rehearsal databases were retired.
-Hosted consent and customer account creation and cart association in the
-shop remain open.
+Hosted consent and cart association in the shop remain open.
+
+## Shop account setup
+
+The compiled verifier passed 37 native identity checks. Concurrent setup
+requests created one associated Medusa customer and left the same-email guest
+record separate. A different provider subject using the registered email
+received a generic refusal. Setup also refused stale verified email, missing
+Origin, and caller-supplied values.
+
+Chromium completed account setup with the success response withheld. Reload
+showed the fresh sign-in requirement without replaying setup. The next OIDC
+flow returned the associated customer session. Local sign-out and the
+existing commerce holds still passed. The disposable database was retired.

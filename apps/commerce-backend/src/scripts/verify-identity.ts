@@ -262,6 +262,49 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal(refuseCallback.value.token, undefined);
     checks.push("failed-shop-callback-redirects-without-credential");
 
+    const setupUrl = "/shop/account/setup";
+    const setupClaims = { sub: `setup-${subject}`, email: `setup-${email}` };
+    const customers = container.resolve(Modules.CUSTOMER);
+    const guest = await customers.createCustomers({ email: setupClaims.email, has_account: false });
+    const setupCookie = await shopCredential(await begin({ claims: setupClaims }, undefined, true));
+    const setup = (cookie?: string, options: { origin?: string; body?: unknown } = {}) =>
+      request(setupUrl, { method: "POST", cookie, ...options });
+    assert.equal((await setup()).status, 401);
+    assert.equal((await setup(setupCookie, { origin: "omit" })).status, 403);
+    assert.equal((await setup(setupCookie, { body: { email: "different@example.invalid" } })).status, 403);
+    assert.equal((await request(setupUrl + "?email=different", { method: "POST", cookie: setupCookie })).status, 403);
+    const staleClaims = { sub: `stale-${subject}`, email: `stale-${email}` };
+    const staleCookie = await shopCredential(await begin({ claims: staleClaims }, undefined, true));
+    await shopCredential(await begin({ claims: { ...staleClaims, email: `changed-${staleClaims.email}` } }, undefined, true));
+    assert.equal((await setup(staleCookie)).status, 401);
+    checks.push("shop-account-setup-requires-current-verified-email-and-origin");
+
+    const setupResults = await Promise.all([setup(setupCookie), setup(setupCookie)]);
+    for (const result of setupResults) {
+      assert.equal(result.status, 200);
+      assert.deepEqual(result.value, { state: "reauthenticate" });
+      assert.equal(result.headers.get("set-cookie"), null);
+    }
+    const created = await customers.listCustomers({ email: setupClaims.email, has_account: true });
+    assert.equal(created.length, 1);
+    assert.notEqual(created[0].id, guest.id);
+    assert.equal((await customers.retrieveCustomer(guest.id)).has_account, false);
+    assert.deepEqual((await request("/shop/account", { cookie: setupCookie })).value, { state: "reauthenticate" });
+    const freshSetup = await shopCredential(await begin({ claims: setupClaims }, undefined, true));
+    assert.deepEqual((await request("/shop/account", { cookie: freshSetup })).value, { state: "signed_in" });
+    assert.equal((await setup(freshSetup)).status, 401);
+    checks.push("concurrent-shop-setup-creates-one-native-customer-and-requires-sign-in-again");
+
+    const collidingSetup = await shopCredential(await begin({
+      claims: { sub: `collision-${setupClaims.sub}`, email: setupClaims.email },
+    }, undefined, true));
+    const deniedSetup = await setup(collidingSetup);
+    assert.equal(deniedSetup.status, 409);
+    assert.deepEqual(deniedSetup.value, { state: "setup_unavailable" });
+    assert.equal((await customers.listCustomers({ email: setupClaims.email, has_account: true })).length, 1);
+    assert.deepEqual((await request("/shop/account", { cookie: collidingSetup })).value, { state: "setup_required" });
+    checks.push("shop-account-setup-refuses-matching-email-with-different-subject");
+
     const mismatchedEmail = await request("/store/customers", { method: "POST", token: first.value.token, body: { email: "other@example.invalid" } });
     assert.equal(mismatchedEmail.status, 401);
     const account = await request("/store/customers", { method: "POST", token: first.value.token, body: { email, first_name: "Synthetic" } });

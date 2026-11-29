@@ -3,22 +3,26 @@ import { shopSignInHeader } from "./identity";
 
 export const shopIdentityScript = `
     const signIn = document.querySelector("#sign-in");
+    const createAccount = document.querySelector("#create-account");
     const signOut = document.querySelector("#sign-out");
     const identityStatus = document.querySelector("#identity-status");
     const accountStatus = document.querySelector("#account-state");
 
     async function showAccount() {
-      signIn.hidden = signOut.hidden = true;
+      signIn.hidden = signOut.hidden = createAccount.hidden = true;
       accountStatus.textContent = "";
       const response = await fetch("/shop/account", { cache: "no-store", redirect: "error" });
       if (!response.ok) throw new Error();
       const { state } = await response.json();
-      signIn.hidden = state !== "signed_out";
+      signIn.hidden = state !== "signed_out" && state !== "reauthenticate";
+      signIn.textContent = state === "reauthenticate" ? "Sign in again" : "Sign in";
       signOut.hidden = state === "signed_out";
+      createAccount.hidden = state !== "setup_required";
       if (state === "signed_in") accountStatus.textContent = "Signed in";
       if (state === "setup_required") {
-        identityStatus.textContent = "Sign-in verified. Your Rifare customer account still needs setup.";
+        identityStatus.textContent = "Create a Rifare customer account using your verified sign-in email.";
       }
+      if (state === "reauthenticate") identityStatus.textContent = "Sign in again to finish account setup.";
     }
 
     if (document.body.dataset.customerSignIn === "true") {
@@ -37,6 +41,19 @@ export const shopIdentityScript = `
         } catch {
           identityStatus.textContent = "Sign-in could not start. Try again.";
           signIn.disabled = false;
+        }
+      });
+      createAccount.addEventListener("click", async () => {
+        createAccount.disabled = true;
+        identityStatus.textContent = "Creating account…";
+        try {
+          const response = await fetch("/shop/account/setup", { method: "POST", redirect: "error" });
+          if (!response.ok) throw new Error();
+          await showAccount();
+        } catch {
+          identityStatus.textContent = "Account setup could not be confirmed. Reload to check your account.";
+        } finally {
+          createAccount.disabled = false;
         }
       });
       signOut.addEventListener("click", async () => {

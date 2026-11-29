@@ -25,5 +25,6 @@ export default defineMiddlewares({
         message: "This operation is unavailable while the identity and approval integration is being completed.",
       });
     }],
-  })), { matcher: "/shop/account", methods: ["GET"], middlewares: [shopAccountAuth] }],
+  })), { matcher: "/shop/account", methods: ["GET"], middlewares: [shopAccountAuth] },
+  { matcher: "/shop/account/setup", methods: ["POST"], middlewares: [shopAccountAuth] }],
 });
