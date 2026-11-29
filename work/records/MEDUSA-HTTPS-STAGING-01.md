@@ -240,3 +240,26 @@ failure. The disposable database and browser were retired.
 Independent authority and regression review cleared the scoped controls.
 The primary Rifare checkout served as the sole writer with no linked worktrees.
 The existing compatible runtime dependency cache was reused.
+
+### Local recovery of a catalog write
+
+Tested merged application `9cb6415` on Windows with the compiled Medusa
+runtime, disposable PostgreSQL databases and a loopback HTTPS proxy. The
+original database, backup restore, and pre-write rollback target all served
+health, the Admin shell and Secure operator sessions. The restored-only
+operator passed on the restore and received 401 on the original after
+rollback. The interrupted target returned 502.
+
+A separate phase accepted a synthetic catalog tag through Admin on the
+restored target. After interruption, a fresh backup of that target was
+restored into a third database. Admin returned the same tag ID and value
+without replaying creation. Checkout and payment mutation routes returned
+the established 503 hold on each serving target. The shop served with the
+approval controls disabled. All three databases, the local proxy and the
+backend processes were retired. The local record retains the scoped compiled
+file hashes and backup digests.
+
+This exercises one accepted catalog write in a same-version recovery. A
+hosted rehearsal still needs the assigned host and its backup and ingress
+configuration. Recovery of accepted orders, payments and current privacy
+refusals must be qualified for the deployed target before enabling those effects.
