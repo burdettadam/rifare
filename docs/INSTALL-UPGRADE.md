@@ -86,7 +86,7 @@ That operation requires a fresh scoped `exportMerchantSuppression(kernel, owner)
 checkpoint from the authoritative source after the transfer snapshot, with its
 `merchantSnapshotDigest` supplied as the fifth import argument. An old snapshot
 alone cannot establish that later erasures were applied. See the public
-[merchant portability guide](MERCHANT-PORTABILITY.md) for the complete API.
+[merchant portability guide](https://github.com/burdettadam/rifare/blob/9b2fbec0e2d831e0b5e26254d01df5c844327b69/docs/MERCHANT-PORTABILITY.md) for the complete API.
 
 Files and directories are private. `installation.json` is written only after
 preparation succeeds. A directory with only `preparing.json` is incomplete and
