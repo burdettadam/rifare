@@ -191,9 +191,12 @@ provider owner.
 
 Use `GET /health` for process liveness and `GET /ready` for PostgreSQL
 readiness. Readiness returns 200 with `{"ready":true}` when the application
-can query PostgreSQL and 503 with `{"ready":false}` on failure or timeout.
-Responses are uncached. Use this check alongside authenticated Admin and
-commerce hold checks at cutover and after rollback.
+can prepare a read against the native product and Rifare operation tables
+with its runtime role. It reads no rows. A missing table, inaccessible
+column, database failure or timeout yields 503 with `{"ready":false}`.
+Responses are uncached. Verify the selected database and migration
+checkpoint separately, alongside authenticated Admin and commerce hold
+checks at cutover and after rollback.
 
 Verify that the application host and PostgreSQL clocks stay aligned with
 their configured time source throughout the hosted checkout rehearsal.
