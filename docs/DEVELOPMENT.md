@@ -245,6 +245,27 @@ at the assigned HTTPS hostname, and verify forwarded host and HTTPS
 headers using that route. Keep the Medusa and database ports unpublished.
 [Cloudflare Tunnel routing](https://developers.cloudflare.com/tunnel/concepts/routing/)
 
+### Cloudflare Tunnel origin
+
+Use [the Docker Nginx configuration](../deploy/nginx-cloudflare-origin.conf)
+for `rifare-staging.elevenidllc.com`. Mount it read-only at
+`/etc/nginx/conf.d/default.conf`. Run Nginx and the Rifare tunnel connector
+with the application's network namespace (`--network container:<app>`).
+Recreate both sidecars when recreating the application container. Put
+`http://127.0.0.1:8080` in the tunnel's service URL and set its HTTP Host
+Header to `rifare-staging.elevenidllc.com`. Keep port 8080 unpublished.
+
+Before publishing this route, restrict the hostname with a Cloudflare Access
+application for the assigned testers. Enable Protect with Access on the
+tunnel route using that application's audience. Redirect or reject HTTP at
+the edge and bypass Cloudflare caching for the staging hostname. Nginx
+forwards a fixed HTTPS scheme and port 443 because the tunnel terminates
+public HTTPS at Cloudflare. Verify anonymous access is blocked at the edge,
+the authorized Admin session works, and responses through the route are
+uncached. Check that edge and origin logs omit callback parameters.
+[Cloudflare Tunnel origin parameters](https://developers.cloudflare.com/tunnel/reference/origin-parameters/)
+
+
 ### Nginx staging example
 
 For a dedicated Nginx HTTPS listener, put this example in the `http` context.

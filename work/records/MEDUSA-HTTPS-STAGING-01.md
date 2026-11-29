@@ -952,3 +952,21 @@ container removal too early. The rerun waited for removal and confirmed
 both temporary containers were retired. The local image is retained for
 the staging deployment and can be retired when its replacement is
 qualified. Hosted database and Cloudflare ingress verification are pending.
+
+### Docker Cloudflare origin
+
+The Docker Desktop rehearsal used the retained Rifare image, Nginx
+`sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de`,
+and disposable PostgreSQL with separate migration and runtime roles. Nginx
+listened on loopback port 8080, with no host port published. An echo upstream
+verified host and HTTPS forwarding, replacement of client-supplied forwarding
+headers, and passage of an allowed raster path. Against Medusa, readiness
+and the Admin shell returned 200, anonymous Admin catalog access returned
+401, and a non-raster static path returned 404 at Nginx. An unexpected host
+returned 421. The synthetic query value was absent from the proxy logs.
+All temporary containers were retired.
+
+Independent regression review checked the loopback, forwarding, media
+and logging boundaries. Staging is assigned to Docker Desktop with
+`rifare-staging.elevenidllc.com` as the intended hostname. Hosted database
+selection and verification through the restricted Cloudflare route are pending.
