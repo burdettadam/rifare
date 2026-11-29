@@ -43,6 +43,11 @@ export function catalogPage(
     border-radius: .35rem; min-height: 2.75rem; padding: .35rem 1rem; cursor: pointer; }
   :is(a, button):focus-visible { outline: 3px solid #ad510c; outline-offset: 3px; }
   button:disabled { color: #40534a; background: #e9efe5; border-color: #a3b1a7; cursor: default; }
+  #delivery { margin-block: 1.5rem; }
+  #delivery-form:not([hidden]) { display: grid; gap: .75rem; max-width: 32rem; }
+  #delivery-form label { display: grid; gap: .25rem; }
+  #delivery-form :is(input, select) { font: inherit; box-sizing: border-box; width: 100%;
+    color: inherit; background: white; border: 1px solid #788a7c; border-radius: .3rem; padding: .45rem; }
   [hidden] { display: none; }
 </style>
 <body data-publishable-key="${key}" data-cart-region="${cart?.region ?? ""}" data-cart-channel="${cart?.channel ?? ""}"
@@ -75,6 +80,22 @@ export function catalogPage(
     <section id="cart" aria-label="Shopping cart" hidden>
       <ul id="cart-items" aria-label="Cart items"></ul>
       <p id="cart-subtotal" hidden></p>
+      <button id="delivery-cart" type="button" hidden>Delivery address</button>
+      <section id="delivery" aria-labelledby="delivery-title" hidden>
+        <h2 id="delivery-title">Delivery address</h2>
+        <p id="delivery-status" role="status"></p>
+        <form id="delivery-form" hidden>
+          <label>First name <input name="first_name" autocomplete="shipping given-name" maxlength="200" required></label>
+          <label>Last name <input name="last_name" autocomplete="shipping family-name" maxlength="200" required></label>
+          <label>Address line 1 <input name="address_1" autocomplete="shipping address-line1" maxlength="200" required></label>
+          <label>Address line 2 <input name="address_2" autocomplete="shipping address-line2" maxlength="200"></label>
+          <label>City <input name="city" autocomplete="shipping address-level2" maxlength="200" required></label>
+          <label>State or province <input name="province" autocomplete="shipping address-level1" maxlength="200"></label>
+          <label>Postal code <input name="postal_code" autocomplete="shipping postal-code" maxlength="200"></label>
+          <label>Country <select name="country_code" autocomplete="shipping country" required></select></label>
+          <button type="submit" data-cart-action>Save delivery address</button>
+        </form>
+      </section>
       <button id="review-cart" type="button" hidden>Review totals</button>
       <section id="cart-review" aria-labelledby="cart-review-title" hidden>
         <h2 id="cart-review-title">Current totals</h2>

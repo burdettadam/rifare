@@ -1,8 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type { UpdateAddressDTO } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules, remoteQueryObjectFromString } from "@medusajs/framework/utils";
-import { StepResponse } from "@medusajs/framework/workflows-sdk";
-import { addToCartWorkflow, createCartWorkflow, updateLineItemInCartWorkflow } from "@medusajs/medusa/core-flows";
+import type { ModulesSdkUtils } from "@medusajs/framework/utils";
+import { createStep, createWorkflow, StepResponse, transform, when } from "@medusajs/framework/workflows-sdk";
+import {
+  acquireLockStep, addToCartWorkflow, createCartWorkflow, releaseLockStep,
+  updateCartWorkflow, updateLineItemInCartWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { cartId, currentCustomer, unavailable } from "../cart-context/policy";
 import { observeCart } from "../cart-context/observation";
 import { cartContextConfig } from "../config/local-commerce";
@@ -15,7 +20,7 @@ export function shopCartConfig() {
 }
 
 const cartFields = ["id", "region_id", "sales_channel_id", "completed_at", "currency_code", "subtotal",
-  "items.id", "items.title", "items.variant_title", "items.quantity"];
+  "items.id", "items.title", "items.variant_title", "items.quantity", "items.requires_shipping"];
 const variantId = /^variant_[a-zA-Z0-9]{1,100}$/;
 const lineId = /^cali_[a-zA-Z0-9]{1,100}$/;
 
@@ -116,6 +121,157 @@ function cartFailure(res: MedusaResponse, error: unknown) {
     type === MedusaError.Types.NOT_FOUND ? 404 :
     type === MedusaError.Types.FORBIDDEN || type === MedusaError.Types.INVALID_DATA ? 403 : 503;
   res.status(status).json({ state: "cart_unavailable" });
+}
+
+const deliveryFields = ["first_name", "last_name", "address_1", "address_2", "city", "province", "postal_code", "country_code"] as const;
+type DeliveryAddress = Record<typeof deliveryFields[number], string>;
+type DeliverySnapshot = {
+  id: string;
+  addressId: string | null;
+  address: Record<typeof deliveryFields[number], string | null>;
+  methods: string[];
+};
+
+function deliveryAddress(value: unknown): DeliveryAddress {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.keys(value).length !== deliveryFields.length) throw unavailable();
+  const raw = value as Record<string, unknown>;
+  const entries = deliveryFields.map((field) => {
+    const text = raw[field];
+    if (typeof text !== "string" || text.length > 200 || /[\x00-\x1F\x7F]/.test(text)) throw unavailable();
+    return [field, text.trim()] as const;
+  });
+  const address = Object.fromEntries(entries) as DeliveryAddress;
+  if (!address.first_name || !address.last_name || !address.address_1 || !address.city ||
+      !/^[a-z]{2}$/.test(address.country_code)) throw unavailable();
+  return address;
+}
+
+async function readDelivery(req: AuthenticatedMedusaRequest, scope: AccountScope, id: string) {
+  const remote = req.scope.resolve(ContainerRegistrationKeys.REMOTE_QUERY);
+  const [cart] = await remote(remoteQueryObjectFromString({
+    entryPoint: "cart", variables: { filters: ownedCartFilters(scope, id) },
+    fields: ["id", "items.requires_shipping", "shipping_methods.id", "shipping_address.id",
+      ...deliveryFields.map((name) => `shipping_address.${name}`)],
+  }));
+  if (!cart || !cart.items?.some((item: { requires_shipping: boolean }) => item.requires_shipping)) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop delivery unavailable");
+  }
+  const region = await req.scope.resolve(Modules.REGION).retrieveRegion(scope.region, { relations: ["countries"] });
+  const address = Object.fromEntries(deliveryFields.map((field) => [field, cart.shipping_address?.[field] ?? ""]));
+  const countries = (region.countries ?? []).map(({ iso_2, display_name }) => ({ code: iso_2, name: display_name }));
+  const snapshot: DeliverySnapshot = {
+    id,
+    addressId: cart.shipping_address?.id ?? null,
+    address: Object.fromEntries(deliveryFields.map((field) => [field, cart.shipping_address?.[field] ?? null])) as DeliverySnapshot["address"],
+    methods: (cart.shipping_methods ?? []).map((method: { id: string }) => method.id),
+  };
+  return { address, countries, snapshot };
+}
+
+const validateDeliveryStep = createStep("rifare-shop-validate-delivery", async (input: {
+  id: string; address: DeliveryAddress;
+}) => {
+  await validateAccountCart(true, { id: input.id }, input.id);
+  const expected = accountWorkflow.getStore()!;
+  const scope = await accountCartScope(expected.req);
+  const current = await readDelivery(expected.req, scope, input.id);
+  if (!current.countries.some(({ code }) => code === input.address.country_code)) throw unavailable();
+  return new StepResponse({
+    changed: deliveryFields.some((field) => current.address[field] !== input.address[field]),
+    snapshot: current.snapshot,
+  });
+});
+
+type Postgres = ReturnType<typeof ModulesSdkUtils.createPgConnection>;
+
+const prepareDelivery = createStep("rifare-shop-prepare-delivery",
+  async ({ snapshot, country }: { snapshot: DeliverySnapshot; country: string }, { container }) => {
+    const carts = container.resolve(Modules.CART);
+    const postgres = container.resolve<Postgres>(ContainerRegistrationKeys.PG_CONNECTION);
+    if (snapshot.addressId) {
+      // Historical imports may share an address. Also check billing and soft-deleted carts.
+      const otherReference = await postgres("cart").select("id").first()
+        .where({ billing_address_id: snapshot.addressId })
+        .orWhere((otherCart) => otherCart.where({ shipping_address_id: snapshot.addressId }).whereNot({ id: snapshot.id }));
+      if (otherReference) throw unavailable();
+    }
+    let addressId = snapshot.addressId;
+    if (!addressId) {
+      // The native module attaches an inline address. Only the region's country is needed
+      // to provision the row before the workflow writes any personal data.
+      await carts.updateCarts(snapshot.id, { shipping_address: { country_code: country } });
+      const cart = await carts.retrieveCart(snapshot.id, { relations: ["shipping_address"] });
+      addressId = cart.shipping_address?.id ?? null;
+      if (!addressId) throw new Error("Native delivery address was not attached");
+    }
+    if (snapshot.methods.length) {
+      try {
+        await carts.softDeleteShippingMethods(snapshot.methods);
+      } catch (error) {
+        if (!snapshot.addressId) await carts.deleteAddresses(addressId);
+        throw error;
+      }
+    }
+    return new StepResponse(addressId, { snapshot, addressId });
+  },
+  async (prepared, { container }) => {
+    if (!prepared) return;
+    const { snapshot, addressId } = prepared;
+    const carts = container.resolve(Modules.CART);
+    // Restore the previous address before restoring methods priced for it.
+    if (snapshot.addressId) {
+      // Medusa persists null address fields even though its update DTO declares optional strings.
+      await carts.updateAddresses({ id: snapshot.addressId, ...snapshot.address } as UpdateAddressDTO);
+    } else {
+      // The native foreign key clears the cart reference when this workflow's new row is deleted.
+      await carts.deleteAddresses(addressId);
+    }
+    if (snapshot.methods.length) await carts.restoreShippingMethods(snapshot.methods);
+  },
+);
+
+// The native update runs as a sub-workflow under this cart lock. Its nested
+// lock and release steps yield to their parent, as the native SDK defines.
+const saveDelivery = createWorkflow("rifare-shop-save-delivery", (input: { id: string; address: DeliveryAddress }) => {
+  acquireLockStep({ key: input.id, timeout: 2, ttl: 10 });
+  const checked = validateDeliveryStep(input);
+  when("delivery-address-changed", { checked }, ({ checked }) => checked.changed).then(() => {
+    const addressId = prepareDelivery({ snapshot: checked.snapshot, country: input.address.country_code });
+    const nativeInput = transform({ input, addressId }, ({ input, addressId }) => ({
+      id: input.id, shipping_address: { id: addressId, ...input.address },
+    }));
+    updateCartWorkflow.runAsStep({ input: nativeInput });
+  });
+  releaseLockStep({ key: input.id });
+});
+
+export async function getAccountDelivery(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    if (Object.keys(req.query ?? {}).length !== 1 || Object.keys(req.body ?? {}).length) throw unavailable();
+    const { address, countries } = await readDelivery(req, await accountCartScope(req), cartId(req.query.id));
+    res.json({ address, countries });
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
+
+export async function saveAccountDelivery(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    const origin = new URL(process.env.RIFARE_WEB_ORIGIN ?? "http://127.0.0.1:9000").origin;
+    if (req.headers.origin !== origin || Object.keys(req.query ?? {}).length) throw unavailable();
+    const data = req.body as Record<string, unknown> | undefined;
+    if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== 2) throw unavailable();
+    const id = cartId(data.cart_id);
+    const address = deliveryAddress(data.address);
+    const scope = await accountCartScope(req);
+    await accountWorkflow.run({ req, scope, id }, () => saveDelivery(req.scope).run({ input: { id, address } }));
+    res.status(204).end();
+  } catch (error) {
+    cartFailure(res, error);
+  }
 }
 
 export async function readAccountCart(req: AuthenticatedMedusaRequest, res: MedusaResponse) {

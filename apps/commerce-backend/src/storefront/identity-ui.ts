@@ -59,6 +59,7 @@ export const shopIdentityScript = `
       });
       signOut.addEventListener("click", async () => {
         signOut.disabled = true;
+        clearDelivery();
         try {
           const response = await fetch("/shop/account", { method: "POST", redirect: "error" });
           if (!response.ok) throw new Error();

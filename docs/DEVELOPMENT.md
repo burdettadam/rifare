@@ -106,6 +106,12 @@ native subtotal, shipping, tax, discounts, credits, and total. Amounts use
 exact decimals. The view flags required shipping when no method is selected
 and clears the displayed totals when removal starts.
 
+For account carts with shippable items, **Delivery address** saves an inline
+address in Medusa. A change clears the prior shipping selection and hides
+the displayed totals until the shopper requests them again. After an
+unconfirmed save, reopen the address to read the current cart state. Carrier
+and rate selection remain pending.
+
 ## HTTPS staging candidate
 
 The `staging-medusa` profile targets one host with Medusa and an isolated
