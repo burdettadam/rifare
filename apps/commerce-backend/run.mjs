@@ -5,6 +5,16 @@ import { fileURLToPath } from "node:url";
 const directory = fileURLToPath(new URL(".", import.meta.url));
 const localEnv = fileURLToPath(new URL(".env", import.meta.url));
 if (existsSync(localEnv)) process.loadEnvFile(localEnv);
+const args = process.argv.slice(2);
+if (!["develop", "start", "build", "db:migrate", "user", "exec"].includes(args[0])) {
+  throw new Error("RIFARE_COMMERCE_COMMAND_UNSUPPORTED");
+}
+// The upstream config can load staging-medusa from .env.production later.
+// Production Node mode already selects that file, so reject develop here.
+if (args[0] === "develop" && (process.env.NODE_ENV === "production" ||
+    process.env.RIFARE_COMMERCE_PROFILE === "staging-medusa")) {
+  throw new Error("RIFARE_COMMERCE_STAGING_REQUIRES_BUILD_AND_START");
+}
 // Native HTTP logs include callback queries. Suppress that log level before the
 // upstream logger singleton is loaded; errors/info remain available.
 if (process.env.RIFARE_IDENTITY_PROVIDER) process.env.LOG_LEVEL = "info";
@@ -15,10 +25,6 @@ process.env.MEDUSA_FF_RBAC = "false";
 process.env.MEDUSA_FF_RBAC_FILTER_FIELDS = "false";
 const { setTelemetryEnabled } = await import("@medusajs/telemetry");
 setTelemetryEnabled(false);
-const args = process.argv.slice(2);
-if (!["develop", "start", "build", "db:migrate", "user", "exec"].includes(args[0])) {
-  throw new Error("RIFARE_COMMERCE_COMMAND_UNSUPPORTED");
-}
 const hmrPort = process.env.RIFARE_HMR_PORT ?? "9001";
 if (!/^\d{4,5}$/.test(hmrPort) || Number(hmrPort) < 1024 || Number(hmrPort) > 65535) {
   throw new Error("RIFARE_COMMERCE_HMR_PORT_INVALID");

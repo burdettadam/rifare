@@ -58,3 +58,27 @@ qualification still require their own evidence.
 
 GitHub Actions remain unavailable due to cost restrictions. Run checks locally;
 do not dispatch CI. Protected merge/review requirements still apply.
+
+## HTTPS staging candidate
+
+The `staging-medusa` profile targets one host with Medusa and an isolated
+PostgreSQL database on loopback. A same-host reverse proxy terminates HTTPS
+and forwards to the loopback Medusa listener. Restrict staging ingress to
+authorized operators and testers before starting the service. Use synthetic
+data and staging credentials.
+
+Set `RIFARE_COMMERCE_PROFILE=staging-medusa`, `NODE_ENV=production` for the
+Medusa runtime, and `RIFARE_WEB_ORIGIN` to the exact HTTPS origin. Supply the
+loopback PostgreSQL URL and the two independent session secrets. After building,
+run `npm ci --omit=dev --ignore-scripts` in the compiled server directory
+(`apps/commerce-backend/.medusa/server`). Run `npm run db:migrate` there against
+the isolated staging database, then `npm start`. Admin and API share one
+origin. The profile rejects the dev server and the disposable checkout
+execution fixtures.
+
+At the selected host, verify the listener is private, the proxy serves the
+configured origin with a valid certificate, and secrets and authentication
+callback parameters stay out of proxy logs. Verify health, authenticated Admin,
+the protected commerce responses, backup/restore, and rollback before accepting
+staging. Register and test the exact customer callback as a separate step with
+the identity provider owner.

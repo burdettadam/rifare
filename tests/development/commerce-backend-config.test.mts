@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { localCommerceConfig } from "../../apps/commerce-backend/src/config/local-commerce.ts";
 
 const valid = () => ({
@@ -55,6 +57,40 @@ test("CASE-COMMERCE-ENGINE-01-07 ambient cloud endpoints cannot activate externa
   const config = localCommerceConfig({ ...valid(), MEDUSA_BACKEND_URL: "https://untrusted.example" });
   assert.equal(config.admin.backendUrl, "/");
   assert.deepEqual(config.plugins, [{ resolve: "@medusajs/cloud", options: { disabled: true } }]);
+});
+
+const staging = () => ({ ...valid(), NODE_ENV: "production",
+  RIFARE_COMMERCE_PROFILE: "staging-medusa", RIFARE_WEB_ORIGIN: "https://staging.rifare.example" });
+
+test("HTTPS staging uses one configured origin and a loopback database", () => {
+  const env = staging();
+  const config = localCommerceConfig(env);
+  assert.equal(config.projectConfig.databaseUrl, env.DATABASE_URL);
+  assert.equal(config.projectConfig.http.adminCors, env.RIFARE_WEB_ORIGIN);
+  assert.equal(config.projectConfig.http.storeCors, env.RIFARE_WEB_ORIGIN);
+  assert.equal(config.projectConfig.http.authCors, env.RIFARE_WEB_ORIGIN);
+  assert.equal(config.admin.backendUrl, "/");
+});
+
+test("staging refuses ambiguous origins, remote databases and disposable execution", () => {
+  for (const origin of [undefined, "http://staging.rifare.example", "https://127.0.0.1",
+    "https://local.localhost", "https://[::1]", "https://staging.rifare.example/sub",
+    "https://staging.rifare.example/?", "https://u@staging.rifare.example"]) {
+    assert.throws(() => localCommerceConfig({ ...staging(), RIFARE_WEB_ORIGIN: origin }), /STAGING_HTTPS_ORIGIN_REQUIRED/);
+  }
+  assert.throws(() => localCommerceConfig({ ...staging(), NODE_ENV: "test" }), /PROFILE_UNQUALIFIED/);
+  assert.throws(() => localCommerceConfig({ ...staging(), DATABASE_URL: "postgresql://u:p@remote.example/rifare" }), /LOCAL_DATABASE_REQUIRED/);
+  assert.throws(() => localCommerceConfig({ ...staging(),
+    RIFARE_COMMERCE_VERIFY: "disposable", RIFARE_TEST_NATIVE_EXECUTION: "fenced-system" }), /DISPOSABLE_NATIVE_EXECUTION_REQUIRED/);
+});
+
+test("launcher refuses develop before loading a staging profile from the selected environment file", () => {
+  const launcher = fileURLToPath(new URL("../../apps/commerce-backend/run.mjs", import.meta.url));
+  const env = { ...process.env, NODE_ENV: "production" };
+  Reflect.deleteProperty(env, "RIFARE_COMMERCE_PROFILE");
+  const result = spawnSync(process.execPath, [launcher, "develop"], { env, encoding: "utf8", timeout: 5000 });
+  assert.equal(result.status, 1, result.error?.message ?? result.stderr);
+  assert.match(result.stderr, /RIFARE_COMMERCE_STAGING_REQUIRES_BUILD_AND_START/);
 });
 
 test("shared checkout locking qualification is limited to a disposable test profile", () => {
