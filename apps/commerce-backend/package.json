@@ -31,7 +31,7 @@
   "devDependencies": {
     "@swc/core": "1.16.22",
     "ts-node": "10.9.2",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3"
   },
   "overrides": {
     "ajv": "8.20.0"

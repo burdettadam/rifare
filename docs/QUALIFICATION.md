@@ -90,6 +90,18 @@ requires 6.0 or later, while the runtime tree contains 5.9.3. The local
 build and staging smoke passed with that dependency tree. Review support
 for the selected dependency versions on the deployment platform.
 
+At `ba1a864`, TypeScript 6.0.3 satisfied the peer requirement. The
+application explicitly retained its existing strictness settings, including
+strict null checks, and included Node ambient types. Windows typechecking
+and all 164 development tests passed. The clean Linux x86-64 build used
+Node 24.14.1 and npm 11.11.0 and produced a byte-identical standalone
+lockfile. After installation in a separate runtime directory,
+`npm ls --omit=dev --all` exited 0 with no peer problems. PostgreSQL
+16.14 migrations and 30 Nginx HTTPS assertions passed, including
+synthetic sign-in and account setup, authenticated Admin access, and the
+checkout, payment, refund and cancellation holds. All three disposable
+containers and their temporary build outputs were retired.
+
 At `dec6464`, `npm audit --omit=dev --json` for the standalone server
 received HTTP 200 from the public npm advisories endpoint, exited 0,
 and reported zero findings on November 29, 2026 UTC. This is a point-in-time
