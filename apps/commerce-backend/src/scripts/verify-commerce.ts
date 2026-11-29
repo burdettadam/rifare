@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { qualifyNativeClaims } from "./native-claim-qualification";
 import { execFile, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -213,9 +213,10 @@ export default async function verifyCommerce({ container }: ExecArgs) {
   for (const stream of [server.stdout, server.stderr]) stream.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-16000); });
   const serverExit = new Promise<void>((resolve) => server.once("exit", () => resolve()));
   const origin = "http://127.0.0.1:19035";
-  const request = async (path: string, method = "GET", body?: unknown) => {
+  const request = async (path: string, method = "GET", body?: unknown, token?: string) => {
     const response = await fetch(origin + path, { method, redirect: "error", signal: AbortSignal.timeout(10000),
-      headers: { "content-type": "application/json", "x-publishable-api-key": keys[0].token },
+      headers: { "content-type": "application/json", "x-publishable-api-key": keys[0].token,
+        ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body) });
     const value = await response.json(); return { status: response.status, value };
   };
@@ -267,6 +268,29 @@ export default async function verifyCommerce({ container }: ExecArgs) {
     check("same-cart-recovery-retains-original-order", () => assert.equal(repeated.result.id, order.id));
     const paymentId = order.payment_collections[0].payments[0].id;
     await capturePaymentWorkflow(container).run({ input: { payment_id: paymentId } });
+    const email = `operator-${suffix}@example.invalid`;
+    const password = randomBytes(32).toString("base64url");
+    const operator = await container.resolve(Modules.USER).createUsers({ email });
+    const auth = container.resolve(Modules.AUTH);
+    const registration = await auth.register("emailpass", { body: { email, password } });
+    assert.ok(registration.authIdentity);
+    await auth.updateAuthIdentities({ id: registration.authIdentity.id, app_metadata: { user_id: operator.id } });
+    const login = await request("/auth/user/emailpass", "POST", { email, password });
+    assert.equal(login.status, 200);
+    assert.equal(typeof login.value.token, "string");
+    const paymentPath = `/admin/payments/${paymentId}`;
+    const readablePayment = await request(paymentPath, "GET", undefined, login.value.token);
+    assert.equal(readablePayment.status, 200);
+    assert.equal(readablePayment.value.payment.id, paymentId);
+    const heldRefund = await request(`${paymentPath}/refund`, "POST", {
+      amount: 1, idempotency_key: `rifare-admin-refund-${suffix}`,
+    }, login.value.token);
+    const paymentAfterHold = await container.resolve(Modules.PAYMENT).retrievePayment(paymentId, { relations: ["refunds"] });
+    check("authenticated-admin-refund-held-before-native-payment-effect", () => {
+      assert.equal(heldRefund.status, 503);
+      assert.equal(heldRefund.value.code, "RIFARE_REFUND_RECONCILIATION_UNQUALIFIED");
+      assert.equal(paymentAfterHold.refunds?.length, 0);
+    });
     await createOrderFulfillmentWorkflow(container).run({ input: { order_id: order.id, location_id: location.id,
       shipping_option_id: shipping.id, items: [{ id: order.items[0].id, quantity: 2 }], no_notification: true } });
     const fulfilled = await level();
