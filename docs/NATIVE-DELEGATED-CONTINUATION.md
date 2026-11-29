@@ -87,12 +87,18 @@ If the signed request is already stored, Rifare rechecks it under the pinned
 verifier and current cart without contacting the provider. An original that has
 no stored signed request still requires provider recovery.
 
+After native finalization, the same recovery route can show a recorded decline
+or a decision awaiting receipt verification. A recorded approval requires the
+server-selected receipt verifier to recheck the stored signed receipt. Each
+status stays bound to the current cart and the retained provider origin.
+The route returns the status and original ID only. Checkout stays pending
+until native commerce execution has its own authorization.
+
 Both routes require a server-owned `rifareShopCheckoutAuthority` resolver.
 Rifare has no default registration. Deployment must supply the customer-to-grant
 mapping and a matching enrolled transport and pinned request verifier. The
-responses expose the original ID and `awaiting_approval` or
-`recovery_required`. A signed request remains server-held, and initiating it
-grants no payment or order permission.
+initial submission returns `awaiting_approval` or `recovery_required`.
+The signed request remains server-held.
 
 ## Persistence and privacy
 

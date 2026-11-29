@@ -146,6 +146,7 @@ export default async function verifyContinuationRetention({ container }: ExecArg
     await journal.claimAuthorityProofDispatch(otherId, prepared.send_ticket!, digest, context, requestVerifier); prepared.prepared.close();
     await journal.observeAuthorityProof(otherId, bytes({ ...ack, submission_id: randomUUID(), challenge_id: another.challenge, received_at: new Date(await clock()).toISOString() }), digest, context);
     const intent = await journal.prepareAuthorityFinalization(otherId, context);
+    await journal.claimAuthorityFinalization(otherId, intent.send_ticket!, context);
     const signed = await another.receipt(), payload = JSON.parse(Buffer.from(signed.toString().split(".")[1], "base64url").toString());
     const denied = { ...response, original_command_id: (await another.row()).final_command_uuid, command_digest: intent.command_digest,
       result: { ...response.result, challenge_id: another.challenge, decision: "DENY", receipt_ref: "urn:marty:delegated-receipt:" + payload.id,
@@ -153,6 +154,11 @@ export default async function verifyContinuationRetention({ container }: ExecArg
     assert.equal((await journal.observeAuthorityFinalization(otherId, bytes(denied), false, context)).decision, "DENY");
     const recovered = await journal.prepareAuthorityFinalization(otherId, context); assert.equal(recovered.send_ticket, null); assert.equal(recovered.command_bytes, intent.command_bytes);
     await assert.rejects(journal.verifyAuthorityReceipt(otherId, signed, context, verifier)); assert.equal((await another.row()).receipt_bytes, null);
+    const before = await another.row();
+    assert.deepEqual(await journal.readCheckoutApprovalDecision(otherId, context, fixture.requestTrust.origin),
+      { decision: "DENY", receipt_retained: false });
+    await assert.rejects(journal.readCheckoutApprovalDecision(otherId, context, "https://foreign.invalid"));
+    assert.deepEqual(await another.row(), before);
   });
   await check("historical-proof-recovery-does-not-require-a-new-current-C7-request", async () => {
     const historical = await makeOriginal(true, 2), historicalId = historical.command.command_id;

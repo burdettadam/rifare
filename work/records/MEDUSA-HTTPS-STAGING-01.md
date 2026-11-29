@@ -319,3 +319,24 @@ separately from the 20.59 USD checkout review. The standalone build, 164
 development tests and 50 compiled HTTP checks passed. Both independent reviews
 cleared the display change. The browser and disposable database were retired.
 The Rifare primary checkout was the sole writer with no linked worktrees.
+
+### Recorded shopper approval decisions
+
+Checking an original with a retained final result now shows a decline or
+receipt verification status. Showing a recorded approval requires the
+configured native verifier to recheck the signed receipt. The response
+contains the original ID and status. Checkout remains pending.
+
+The standalone build and 164 development tests passed. The compiled session
+suite passed 13 groups with synthetic mTLS and signed receipts. The compiled
+retention suite passed 19 groups, including the native decline read and refusal
+under a different origin. The session checks covered pending PERMIT, absent
+and invalid receipt verifier, and a verified receipt. Status reads made no
+additional provider requests and left the journal unchanged. Chrome exercised
+all three messages with simulated replies, and 50 compiled HTTP checks passed.
+
+The first build found that the fixture cart's type guaranteed only its ID.
+Reading the region from Medusa in the fixture resolved the compile error.
+Both independent reviews cleared the scoped change. The three disposable
+databases and browser were retired. The primary checkout was the sole writer,
+with zero linked worktrees.

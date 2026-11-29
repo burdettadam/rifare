@@ -14,7 +14,7 @@ type AuthoritySelection = {
   channel: string;
   commandId: string;
 } & ({ cartId: string } | { correlation: string });
-type AuthorityBinding = { transport: unknown; verifier: unknown };
+type AuthorityBinding = { transport: unknown; verifier: unknown; receiptVerifier?: unknown };
 export type ShopCheckoutAuthorityResolver = (selection: Readonly<AuthoritySelection>) =>
   Promise<(AuthorityBinding & { descriptor?: Uint8Array }) | undefined>;
 
@@ -30,6 +30,7 @@ async function requireBoundAuthority({ transport, verifier }: AuthorityBinding) 
   const { origin, correlation } = PinnedRequestVerifier.prototype.transportBinding.call(verifier);
   const owner = wire.PublicDelegatedUseClient.prototype;
   if (!owner.boundToOrigin.call(transport, origin) || !owner.boundTo.call(transport, correlation)) throw authorityUnavailable();
+  return origin;
 }
 
 function approvalBody(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
@@ -99,10 +100,23 @@ export async function recoverCheckoutApproval(req: AuthenticatedMedusaRequest, r
     const binding = await resolve(Object.freeze({ actor: context.actor, channel: scope.channel, commandId,
       correlation: authority_start.correlation }));
     if (!binding) throw authorityUnavailable();
-    const { transport, verifier } = binding;
-    await requireBoundAuthority({ transport, verifier });
+    const { transport, verifier, receiptVerifier } = binding;
+    const origin = await requireBoundAuthority({ transport, verifier });
     const session = await journal.openVerifiedAuthorityRecovery(commandId, context, transport, verifier);
     try {
+      const final = await journal.readCheckoutApprovalDecision(commandId, context, origin);
+      if (final) {
+        let state = "approval_declined";
+        if (final.decision === "PERMIT") {
+          state = "approval_verification_pending";
+          if (final.receipt_retained && receiptVerifier !== undefined) {
+            await journal.recoverVerifiedAuthorityReceipt(commandId, context, receiptVerifier);
+            state = "approval_recorded";
+          }
+        }
+        res.status(202).json({ state, command_id: commandId });
+        return;
+      }
       const handle = request_retained
         ? await session.recoverVerifiedRequest()
         : await session.verifyRequest(await session.recover());
