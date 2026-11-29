@@ -3,6 +3,7 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { cartId, unavailable } from "../cart-context/policy";
 import { operationJournalModule } from "../modules/operation-journal";
 import { authorityAdapters } from "../modules/operation-journal/authority-assets";
+import { NativeReceiptVerifier } from "../modules/operation-journal/receipt-verifier";
 import { PinnedRequestVerifier } from "../modules/operation-journal/request-verifier";
 import type OperationJournalService from "../modules/operation-journal/service";
 import { accountCartScope, cartFailure, requireShopOrigin } from "./account-cart";
@@ -90,7 +91,7 @@ export async function recoverCheckoutApproval(req: AuthenticatedMedusaRequest, r
       res.status(202).json({ state: execution, command_id: commandId });
       return;
     }
-    const { authority_start, request_retained } = await journal.prepareRecovery(commandId, context);
+    const { authority_start, request_retained, finalization_claimed } = await journal.prepareRecovery(commandId, context);
     if (!authority_start?.correlation) throw authorityUnavailable();
     const binding = await resolve(Object.freeze({ actor: context.actor, channel: scope.channel, commandId,
       correlation: authority_start.correlation }));
@@ -98,14 +99,26 @@ export async function recoverCheckoutApproval(req: AuthenticatedMedusaRequest, r
     const { transport, verifier, receiptVerifier } = binding;
     const origin = await requireBoundAuthority({ transport, verifier });
     const session = await journal.openVerifiedAuthorityRecovery(commandId, context, transport, verifier);
+    const openRecovery = () => journal.openContinuationRecovery(commandId, context, transport, verifier, receiptVerifier);
+    let recovery: Awaited<ReturnType<typeof openRecovery>> | undefined;
     try {
-      const final = await journal.readCheckoutApprovalDecision(commandId, context, origin);
-      if (final) {
+      let final = await journal.readCheckoutApprovalDecision(commandId, context, origin);
+      if (final || finalization_claimed) {
+        if (!final) {
+          recovery = await openRecovery();
+          await recovery.recoverFinalization();
+          final = await journal.readCheckoutApprovalDecision(commandId, context, origin);
+          if (!final) throw authorityUnavailable();
+        }
         let state = "approval_declined";
         if (final.decision === "PERMIT") {
           state = "approval_verification_pending";
           if (final.receipt_retained && receiptVerifier !== undefined) {
             await journal.recoverVerifiedAuthorityReceipt(commandId, context, receiptVerifier);
+            state = "approval_recorded";
+          } else if (receiptVerifier instanceof NativeReceiptVerifier) {
+            recovery ??= await openRecovery();
+            await recovery.recoverReceipt();
             state = "approval_recorded";
           }
         }
@@ -118,6 +131,7 @@ export async function recoverCheckoutApproval(req: AuthenticatedMedusaRequest, r
       await session.describeVerifiedRequest(handle);
       res.status(202).json({ state: "awaiting_approval", command_id: commandId });
     } finally {
+      recovery?.close();
       session.close();
     }
   } catch (error) {
