@@ -291,8 +291,13 @@ file as UID 65532. Keep file access restricted to the deployment operator
 and connector. Start the connector using the profile.
 
 ```sh
-docker compose -f deploy/compose.staging.yaml --profile tunnel up -d --wait
+docker compose -f deploy/compose.staging.yaml --profile tunnel up -d --wait --wait-timeout 120
 ```
+
+Compose waits for the connector to report an active Cloudflare connection
+through its loopback readiness port. Verify the hostname and Access policy
+separately from an external client.
+[Cloudflare tunnel metrics](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/monitor-tunnels/metrics/)
 
 When deploying a replacement application container, recreate the origin
 and connector with it so both join the new network namespace. Use
