@@ -66,6 +66,15 @@ Chromium withheld a successful initial creation response, selected the exact
 committed cart, then reopened it from a fresh tab. Recovery sent no write.
 The disposable database and fixture processes were retired.
 
+The signed-in cart totals review passed the 40-check compiled verifier.
+The shop's exact decimal totals matched the native bearer observation.
+The route refused guest, other-customer, wrong-region, wrong-channel, and
+completed carts. Review left the native cart timestamp unchanged.
+Chromium displayed pending shipping and 12.34 USD for the shippable
+fixture. The old totals disappeared when removal started, and stayed
+hidden after the successful mutation response was withheld. The first
+fixture omitted a shipping profile. Both disposable databases were retired.
+
 ## Staging profile and prior rehearsals
 
 The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs

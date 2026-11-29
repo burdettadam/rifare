@@ -100,6 +100,12 @@ response or from a fresh tab. Selection reads the existing cart, and account
 cart writes require a current sign-in. Guest-cart transfer and checkout remain
 held.
 
+When `RIFARE_MERCHANT_NAMESPACE` and `RIFARE_NATIVE_STORE_ID` are configured,
+**Review totals** shows a timestamped observation of the account cart's
+native subtotal, shipping, tax, discounts, credits, and total. Amounts use
+exact decimals. The view flags required shipping when no method is selected
+and clears the displayed totals when removal starts.
+
 ## HTTPS staging candidate
 
 The `staging-medusa` profile targets one host with Medusa and an isolated

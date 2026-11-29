@@ -27,5 +27,6 @@ export default defineMiddlewares({
     }],
   })), { matcher: "/shop/account", methods: ["GET"], middlewares: [shopAccountAuth] },
   { matcher: "/shop/account/setup", methods: ["POST"], middlewares: [shopAccountAuth] },
-  { matcher: "/shop/account/cart", methods: ["GET", "POST"], middlewares: [shopAccountAuth] }],
+  { matcher: "/shop/account/cart", methods: ["GET", "POST"], middlewares: [shopAccountAuth] },
+  { matcher: "/shop/account/cart/review", methods: ["GET"], middlewares: [shopAccountAuth] }],
 });

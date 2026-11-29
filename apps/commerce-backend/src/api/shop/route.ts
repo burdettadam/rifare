@@ -3,6 +3,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { catalogPage } from "../../storefront/catalog";
 import { shopSignInEnabled } from "../../storefront/identity";
 import { shopCartConfig } from "../../storefront/account-cart";
+import { cartContextConfig } from "../../config/local-commerce";
 
 export function GET(_req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -18,5 +19,5 @@ export function GET(_req: MedusaRequest, res: MedusaResponse) {
   ].join("; "));
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.type("html").send(catalogPage(key, nonce, shopCartConfig(), shopSignInEnabled()));
+  res.type("html").send(catalogPage(key, nonce, shopCartConfig(), shopSignInEnabled(), Boolean(cartContextConfig(process.env))));
 }

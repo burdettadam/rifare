@@ -4,6 +4,8 @@ import { ContainerRegistrationKeys, MedusaError, Modules, remoteQueryObjectFromS
 import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { addToCartWorkflow, createCartWorkflow, updateLineItemInCartWorkflow } from "@medusajs/medusa/core-flows";
 import { cartId, currentCustomer, unavailable } from "../cart-context/policy";
+import { observeCart } from "../cart-context/observation";
+import { cartContextConfig } from "../config/local-commerce";
 
 export function shopCartConfig() {
   const region = process.env.RIFARE_SHOP_CART_REGION_ID;
@@ -136,6 +138,27 @@ export async function readAccountCart(req: AuthenticatedMedusaRequest, res: Medu
       { select: ["id", "created_at"], order: { created_at: "DESC", id: "DESC" }, skip: page * size, take: size + 1 },
     );
     res.json({ carts: carts.slice(0, size).map(({ id, created_at }) => ({ id, created_at })), has_more: carts.length > size });
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
+
+export async function reviewAccountCart(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    if (!cartContextConfig(process.env)) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Cart review unavailable");
+    const query = req.query ?? {};
+    if (Object.keys(query).length !== 1 || Object.keys(req.body ?? {}).length) throw unavailable();
+    const id = cartId(query.id);
+    const { region, channel } = await accountCartScope(req);
+    const { observed_at, facts } = await observeCart(req, { id, region, channel });
+    const { subtotal, shipping_total, tax_total, discount_total, credit_line_total, total } = facts.totals;
+    res.json({
+      observed_at,
+      currency: facts.currency_code,
+      shipping_pending: facts.items.some(({ requires_shipping }) => requires_shipping) && !facts.shipping_methods.length,
+      totals: { subtotal, shipping_total, tax_total, discount_total, credit_line_total, total },
+    });
   } catch (error) {
     cartFailure(res, error);
   }

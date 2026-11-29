@@ -127,14 +127,17 @@ export function projectCart(source: unknown, merchant: { merchant_namespace: str
   };
 }
 
-export async function observeCart(req: MedusaRequest) {
+export async function observeCart(req: MedusaRequest, selection?: {
+  id: string; region: string; channel: string;
+}) {
   const config = cartContextConfig(process.env);
   if (!config) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Cart observation is not configured");
-  const id = cartId(req.params.id);
+  const id = cartId(selection?.id ?? req.params.id);
+  const channels = selection ? [selection.channel] : undefined;
   // Cooperates with the installed single-process native workflow lock. It is not
   // a database transaction, a durable revision, or a fence across later network work.
   return req.scope.resolve(Modules.LOCKING).execute(id, async () => {
-    await checkCartAccess(req, id, true);
+    await checkCartAccess(req, id, true, channels);
     const stores = await req.scope.resolve(Modules.STORE).listStores({}, { select: ["id"], take: 2 });
     if (stores.length !== 1 || stores[0].id !== config.store_id) throw unavailable();
     const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
@@ -145,8 +148,9 @@ export async function observeCart(req: MedusaRequest) {
       { cache: { enable: false }, throwIfKeyNotFound: true });
     if (data.length !== 1) throw unavailable();
     // Recheck association in the graph actually projected, not an earlier cart read.
-    const context = await checkCartAccess(req, id, true);
-    if (data[0].customer_id !== context.customer_id || data[0].sales_channel_id !== context.sales_channel_id) throw unavailable();
+    const context = await checkCartAccess(req, id, true, channels);
+    if (data[0].customer_id !== context.customer_id || data[0].sales_channel_id !== context.sales_channel_id ||
+        (selection && data[0].region_id !== selection.region)) throw unavailable();
     const facts = projectCart(data[0], config);
     return { semantics: "OBSERVATION_ONLY", observed_at: new Date().toISOString(), facts, facts_digest: factsDigest(facts) };
   }, { timeout: 2 });
