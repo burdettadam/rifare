@@ -30,6 +30,27 @@ authority qualification requires the provider worker's delegated-use HTTPS
 endpoint and enrolled caller. See the [staging record](MEDUSA-HTTPS-STAGING-01.md)
 and [qualification boundaries](../../docs/QUALIFICATION.md) for release status.
 
+### Current compiled payment and order recovery
+
+At `c4e2ccd`, the compiled Medusa build passed 27 native payment-outcome
+groups on disposable PostgreSQL. They covered partial capture, refund history,
+one original payment identity under concurrency, a lost acknowledgement,
+and privacy refusal after restore.
+
+The same build passed ten phases across six restores at two interruption
+points. One stopped after native payment committed. The other stopped after
+native checkout completed and before the journal observed completion.
+The synthetic system provider authorized once in each seed. Recovery made
+zero provider calls and preserved each original native order and payment
+prefix. The phases included export, erasure, recovery and reconciliation
+with current erasure and uninstall records.
+
+All nine disposable databases were retired. No login-capable fixture worker
+roles remained. The primary checkout was the sole checkout. Runtime hashes
+and test logs remain in local evidence. This covers the selected same-installation
+recovery points with a synthetic provider. Hosted durability, settlement and
+connected authority remain open.
+
 ### Atomic native START admission
 
 The native sender now commits the original operation and the complete START
