@@ -420,6 +420,40 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         assert.equal(proofCalls, 1);
         assert.equal(finalCalls, 1);
         assert.equal(requests.length, interruptedCount + 5);
+
+        original = await fixture.makeOriginal();
+        ack = finalResponse = compactReceipt = undefined;
+        proofCalls = finalCalls = 0;
+        const resumeId = original.command.command_id;
+        const prior = await openShopCheckoutContinuation(scope, resumeId, fixture.context);
+        try {
+          const challenge = await prior.recover();
+          const handle = await prior.prepareProof(Buffer.from(proof));
+          const before = await original.row(), count = requests.length;
+          assert.ok(before.proof_digest);
+          assert.equal(before.proof_submission_bytes, null);
+          await assert.rejects(runShopCheckoutApproval(scope, resumeId, fixture.context, sign));
+          assert.equal(signCalls, 1);
+          assert.equal(requests.length, count);
+          assert.deepEqual(await original.row(), before);
+          await prior.submitProof(handle, challenge);
+        } finally { prior.close(); }
+        const beforeResume = await original.row(), resumeCount = requests.length;
+        assert.ok(beforeResume.proof_submission_bytes);
+        assert.equal(beforeResume.final_command_uuid, null);
+        const resume = () => runShopCheckoutApproval(scope, resumeId, fixture.context, sign);
+        const results = await Promise.allSettled([resume(), resume()]);
+        assert.deepEqual(results.filter(result => result.status === "fulfilled"), [{
+          status: "fulfilled", value: { command_id: resumeId, state: "approval_recorded" },
+        }]);
+        assert.equal(signCalls, 1);
+        assert.equal(proofCalls, 1);
+        assert.equal(finalCalls, 1);
+        assert.equal(requests.length, resumeCount + 2);
+        const afterResume = await original.row();
+        assert.equal(afterResume.proof_submission_bytes, beforeResume.proof_submission_bytes);
+        assert.equal(afterResume.receipt_bytes, compactReceipt!.toString());
+        assert.equal(afterResume.state, "awaiting_authority");
       } finally {
         ({ original, ack, finalResponse, compactReceipt, proofCalls, finalCalls } = previous);
       }
