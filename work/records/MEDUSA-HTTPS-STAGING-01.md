@@ -263,3 +263,17 @@ This exercises one accepted catalog write in a same-version recovery. A
 hosted rehearsal still needs the assigned host and its backup and ingress
 configuration. Recovery of accepted orders, payments and current privacy
 refusals must be qualified for the deployed target before enabling those effects.
+
+### Approval status during a provider outage
+
+If the journal already holds the signed request, the storefront re-verifies it
+under the configured binding, current owner, cart and time checks. A missing
+signed request still uses remote recovery. A failed local recheck stays
+unavailable.
+
+The standalone build, 164 development tests, 49 compiled HTTP checks and 14
+compiled native request-retention groups passed. After closing the synthetic
+mTLS peer, the original owner recovered status from the unchanged journal row.
+A foreign customer and a changed cart were refused. Both independent reviews
+cleared the scoped implementation. The two disposable databases were retired.
+The primary checkout was the sole writer, with zero linked worktrees.

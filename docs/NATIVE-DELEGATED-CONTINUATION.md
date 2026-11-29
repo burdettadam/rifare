@@ -83,6 +83,9 @@ original before first dispatch. A preview that expires during admission or TLS
 cannot send START. An original with an uncertain response can be resumed by
 `POST /shop/account/cart/approval/recover` using only its `command_id`.
 Rifare checks the current owner and recovers the retained provider correlation.
+If the signed request is already stored, Rifare rechecks it under the pinned
+verifier and current cart without contacting the provider. An original that has
+no stored signed request still requires provider recovery.
 
 Both routes require a server-owned `rifareShopCheckoutAuthority` resolver.
 Rifare has no default registration. Deployment must supply the customer-to-grant
