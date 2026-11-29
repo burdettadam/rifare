@@ -269,6 +269,10 @@ export const shopCartScript = `
         if (result.command_id !== commandId || !Object.hasOwn(approvalMessages, result.state)) throw new Error();
         if (read !== deliveryRead) return;
         clearCheckoutPreview();
+        if (recovering && result.state === "approval_declined" && pendingApproval(id) === commandId) {
+          sessionStorage.removeItem(approvalStorageKey(id));
+          recoverApproval.hidden = true;
+        }
         approvalMessage(approvalMessages[result.state]);
       } catch {
         if (read !== deliveryRead) return;

@@ -138,6 +138,8 @@ the reviewed cart. After an uncertain response, **Check approval request** resum
 the original. The tab retains the command ID for the selected cart across a
 reload. A first request that never reached native admission cannot be resumed
 from the ID alone. Review details and proof remain in the page.
+After a confirmed decline, the shopper can review checkout again and submit
+a fresh request.
 
 ## HTTPS staging candidate
 
