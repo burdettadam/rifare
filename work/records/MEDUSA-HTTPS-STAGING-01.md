@@ -773,3 +773,8 @@ screen, retrieved the original tag, and created and opened a native draft
 product. There were no uncaught browser errors. The browser, three fixture
 containers and their temporary storage were retired. This rehearsal used
 synthetic data and a local TLS endpoint.
+
+The Windows development suite initially picked Strawberry Perl's OpenSSL.
+Its certificate generation failed in 49 TLS fixture checks. With Git for
+Windows OpenSSL 3.5.5 first on the test process PATH, typechecking and all
+165 checks passed. The same dependency install was reused.
