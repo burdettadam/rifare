@@ -239,37 +239,41 @@ If a request is refused after a backward clock step, keep its original
 operation and inspect the clock and retained timestamps before retrying.
 [Local clock regression evidence](../work/records/MEDUSA-HTTPS-STAGING-01.md#clock-regression-during-native-qualification)
 
-### Docker staging image
+### Docker staging on the assigned host
 
-Build the standalone image from a clean Rifare checkout. Supply the staging
-origin, database URL and session secrets through the runtime environment.
+Build the standalone image from a clean Rifare checkout.
 
 ```sh
 docker build -t rifare-staging:local .
 ```
 
-The image runs as the unprivileged Node user. Mount catalog media at
-`/srv/rifare/server/static` and keep private uploads on a separate mount
-at `/srv/rifare/private-uploads`. Run database migrations as a one-off
-invocation of `node run.mjs db:migrate` with the migration role. Start
-the service with the separate runtime role.
+Use [the staging Compose file](../deploy/compose.staging.yaml) for Medusa
+and Nginx. It also defines the Rifare Cloudflare connector. Keep its
+`tunnel` profile inactive until the restricted Cloudflare route is ready.
+Set `RIFARE_STAGING_ENV_FILE` to the absolute path of the private runtime
+environment file. It supplies the runtime `DATABASE_URL`, `JWT_SECRET`,
+`COOKIE_SECRET` and, for hosted PostgreSQL, `RIFARE_DATABASE_CA_FILE`.
+Set `RIFARE_STAGING_DATA_DIR` to the persistent staging directory outside
+the checkout. Create `catalog`, `private` and `ca` under it. The Node user
+(UID 1000) needs write access to `catalog` and `private` and read access
+to the database CA file. A certificate named `database.pem` in `ca`
+is available at `/run/rifare/ca/database.pem`.
 
-Medusa listens on loopback inside the container. A proxy or tunnel origin
-that reaches it needs the same network namespace. For the Cloudflare
-deployment, keep the origin listener private, configure restricted Access
-at the assigned HTTPS hostname, and verify forwarded host and HTTPS
-headers using that route. Keep the Medusa and database ports unpublished.
-[Cloudflare Tunnel routing](https://developers.cloudflare.com/tunnel/concepts/routing/)
+Run the migration with a separate environment file that sets the migration
+role's `DATABASE_URL`. The override applies to the one-off container.
+Prepare the runtime grants after migrations, then start the services.
+
+```sh
+docker compose -f deploy/compose.staging.yaml run --rm --no-deps --env-from-file /path/to/migration.env app node run.mjs db:migrate
+docker compose -f deploy/compose.staging.yaml up -d --wait
+```
 
 ### Cloudflare Tunnel origin
 
-Use [the Docker Nginx configuration](../deploy/nginx-cloudflare-origin.conf)
-for `rifare-staging.elevenidllc.com`. Mount it read-only at
-`/etc/nginx/conf.d/default.conf`. Run Nginx and the Rifare tunnel connector
-with the application's network namespace (`--network container:<app>`).
-Recreate both sidecars when recreating the application container. Put
-`http://127.0.0.1:8080` in the tunnel's service URL and set its HTTP Host
-Header to `rifare-staging.elevenidllc.com`. Keep port 8080 unpublished.
+Set the tunnel's service URL to `http://127.0.0.1:8080` and its HTTP Host
+Header to `rifare-staging.elevenidllc.com`. Compose gives the origin and
+connector the application's network namespace. The ingress, Medusa and
+database ports stay unpublished.
 
 Before publishing this route, restrict the hostname with a Cloudflare Access
 application for the assigned testers. Enable Protect with Access on the
@@ -281,6 +285,20 @@ the authorized Admin session works, and responses through the route are
 uncached. Check that edge and origin logs omit callback parameters.
 [Cloudflare Tunnel origin parameters](https://developers.cloudflare.com/tunnel/reference/origin-parameters/)
 
+After the Access policy is in place, put the Rifare tunnel token in
+`tunnel-token` under the staging data directory. The connector reads this
+file as UID 65532. Keep file access restricted to the deployment operator
+and connector. Start the connector using the profile.
+
+```sh
+docker compose -f deploy/compose.staging.yaml --profile tunnel up -d --wait
+```
+
+When deploying a replacement application container, recreate the origin
+and connector with it so both join the new network namespace. Use
+`--force-recreate` on the profile's `up` command during the scheduled
+interruption. Without the tunnel active, recreate the app and origin
+using the plain `up` command.
 
 ### Nginx staging example
 
