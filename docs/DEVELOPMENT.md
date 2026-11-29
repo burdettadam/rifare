@@ -263,10 +263,14 @@ While writes are paused, take the PostgreSQL backup and the catalog
 `static` archive together. Restore them into a fresh database and media
 directory before opening the receiving installation. Check that a restored
 product still references the same image URL and that the downloaded bytes
-match the source. The database stores absolute media URLs, so retaining the
-HTTPS origin preserves those references. Qualify media URL migration if the
-receiving installation will use a new origin.
-[Catalog media restore rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#catalog-media-restore-and-receiving-access)
+match the source. The database stores absolute media URLs. If the receiving
+origin changes, confirm the media is available under the new origin before
+updating restored product records through native Admin. Update the thumbnail
+and the affected URLs from the old origin's `/static/` inventory. Preserve
+the complete image list with its existing IDs and keep unrelated URLs as
+recorded. Re-read the product and its variant image links after the update.
+[Same-origin restore](../work/records/MEDUSA-HTTPS-STAGING-01.md#catalog-media-restore-and-receiving-access)
+[Different-origin restore](../work/records/MEDUSA-HTTPS-STAGING-01.md#catalog-media-at-a-different-origin)
 
 For a receiving installation, provision the restore roles and new credentials
 before restoring. Use an authorized backup identity that can read every row in
