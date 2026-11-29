@@ -1,5 +1,5 @@
 import OperationJournalService from "./service";
-import { openNativeAuthoritySession } from "./authority-sender";
+import { openNativeAuthorityRecovery, openNativeAuthoritySession } from "./authority-sender";
 import { PinnedRequestVerifier } from "./request-verifier";
 
 type Context = Parameters<OperationJournalService["admit"]>[1];
@@ -10,11 +10,28 @@ const unavailable = () => new Error("Verified authority session is unavailable")
 export async function openVerifiedAuthoritySession(journal: OperationJournalService,
   input: Uint8Array, descriptor: Uint8Array, context: Context, transport: unknown, verifier: unknown) {
   if (!(verifier instanceof PinnedRequestVerifier)) throw unavailable();
+  const captured = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
+  const native = await openNativeAuthoritySession(journal, input, descriptor, captured, transport);
+  return Object.freeze({
+    ...bindVerifiedRequest(journal, captured, native, verifier),
+    get recovery_only() { return native.recovery_only; },
+    start: native.start,
+  });
+}
+
+export async function openVerifiedAuthorityRecovery(journal: OperationJournalService,
+  commandId: string, context: Context, transport: unknown, verifier: unknown) {
+  if (!(verifier instanceof PinnedRequestVerifier)) throw unavailable();
+  const captured = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
+  const native = await openNativeAuthorityRecovery(journal, commandId, captured, transport);
+  return Object.freeze({ ...bindVerifiedRequest(journal, captured, native, verifier), recovery_only: true as const });
+}
+
+function bindVerifiedRequest(journal: OperationJournalService, captured: Context,
+  native: Omit<Awaited<ReturnType<typeof openNativeAuthorityRecovery>>, "recovery_only">, verifier: PinnedRequestVerifier) {
   const owner = OperationJournalService.prototype;
   const verify = owner.verifyAuthorityRequest.bind(journal) as OperationJournalService["verifyAuthorityRequest"];
   const recover = owner.recoverVerifiedAuthorityRequest.bind(journal) as OperationJournalService["recoverVerifiedAuthorityRequest"];
-  const captured = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
-  const native = await openNativeAuthoritySession(journal, input, descriptor, captured, transport);
   const commandId = native.operation.original_command_uuid;
   const cancellation = new AbortController();
   const results = new WeakMap<object, Awaited<ReturnType<typeof verify>>>();
@@ -23,10 +40,8 @@ export async function openVerifiedAuthoritySession(journal: OperationJournalServ
   const retain = (result: Awaited<ReturnType<typeof verify>>) => {
     guard(); const handle = Object.freeze(Object.create(null)); results.set(handle, result); return handle;
   };
-  return Object.freeze({
+  return {
     operation: native.operation,
-    get recovery_only() { return native.recovery_only; },
-    start: native.start,
     recover: native.recover,
     async verifyRequest(challenge: unknown) {
       guard();
@@ -49,5 +64,5 @@ export async function openVerifiedAuthoritySession(journal: OperationJournalServ
         expires_at: current.request_expires_at, execution_authorized: false, presentation_verified: false });
     },
     close() { closed = true; cancellation.abort(); native.close(); },
-  });
+  };
 }

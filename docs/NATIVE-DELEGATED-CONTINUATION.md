@@ -18,6 +18,12 @@ For a new original, the sender checks canonical START bytes and configured
 caller correlation before committing the original and complete START together.
 Recovery uses the retained START. A new descriptor cannot replace those bytes
 or reopen the original's dispatch opportunity.
+The internal `openAuthorityRecovery(commandId, context, transport)` and
+`openVerifiedAuthorityRecovery(commandId, context, transport, verifier)`
+resume the retained result by original command ID and current native account
+context. The recovery sessions expose recovery and request retrieval. The
+verified variant uses the pinned verifier and keeps verification handles private
+to that session. Currentness checks for presentation and execution still apply.
 `prepareProof(exactCompactVPBytes)` captures input before awaiting and returns a
 session-private handle. It requires a current concrete C7 verification and persists
 the selected original/challenge/query/request context and compact-proof digest.

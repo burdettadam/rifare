@@ -862,6 +862,9 @@ export default async function verifyCartContext({ container }: ExecArgs) {
         assert.equal(confirmed.original.command.payable_minor_units, "1234");
         assert.equal(await checkoutRows().first(), undefined);
         const connectionCount = peer.connections;
+        await assert.rejects(journal.openAuthorityRecovery(checkoutId, admission, transport), denied);
+        assert.equal(await checkoutRows().first(), undefined);
+        assert.equal(peer.connections, connectionCount);
         await assert.rejects(journal.openAuthoritySession(checkoutOriginal, Buffer.from("{}"), admission, transport),
           /Invalid authority START descriptor/);
         const otherCaller = { ...descriptor, correlation: {
@@ -891,10 +894,27 @@ export default async function verifyCartContext({ container }: ExecArgs) {
             discardNextStartResponse = true;
             await assert.rejects(approval.start());
           } finally { approval.close(); }
-          const recovery = await journal.openAuthoritySession(checkoutOriginal, Buffer.from("{}"), admission, transport);
+          const [checkoutLine] = await carts.listLineItems({ cart_id: checkoutCart.id });
+          await carts.updateLineItems(checkoutLine.id, { quantity: Number(checkoutLine.quantity) + 1 });
+          await assert.rejects(prepareShopCheckout(checkoutReq, checkoutCart.id, checkoutScope, preview.preview),
+            /Checkout preview changed or expired/);
+          const otherAccount = { ...admission, actor: {
+            actor_type: "customer", actor_id: bob.customer.id, auth_identity_id: bob.identity.id,
+          } };
+          const beforeRecovery = peer.connections;
+          await assert.rejects(journal.openAuthorityRecovery(checkoutId, otherAccount, transport), denied);
+          assert.equal(peer.connections, beforeRecovery);
+          const recovery = await journal.openAuthorityRecovery(checkoutId, admission, transport);
           try {
             assert.equal(recovery.recovery_only, true);
-            await assert.rejects(recovery.start(), /Authority sender is unavailable/);
+            assert.equal("start" in recovery, false);
+            await auth.updateAuthIdentities({ id: alice.identity.id, app_metadata: { customer_id: bob.customer.id } });
+            try {
+              await assert.rejects(recovery.recover(), denied);
+              assert.equal(peer.connections, beforeRecovery);
+            } finally {
+              await auth.updateAuthIdentities({ id: alice.identity.id, app_metadata: { customer_id: alice.customer.id } });
+            }
             await recovery.recover();
             const checkoutRequests = peer.requests.filter((request: any) =>
               (request.body?.command === "START_USE" ? request.body.command_id : request.body?.original_command_id) === checkoutId);

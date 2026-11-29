@@ -318,7 +318,9 @@ export default async function verifyRequestRetention({ container }: ExecArgs) {
     try {
       first = await journal.openVerifiedAuthoritySession(bytes(fixture.command), descriptor, context, transport, selected);
       await assert.rejects(first.start()); first.close();
-      session = await journal.openVerifiedAuthoritySession(bytes(fixture.command), descriptor, context, transport, selected);
+      session = await journal.openVerifiedAuthorityRecovery(fixture.command.command_id, context, transport, selected);
+      assert.equal(session.recovery_only, true);
+      assert.equal("start" in session, false);
       let challenge = await session.recover();
       const blocker = await postgres.transaction();
       await blocker("rifare_operation").where({ original_command_uuid: fixture.command.command_id }).forUpdate().first();
@@ -331,12 +333,12 @@ export default async function verifyRequestRetention({ container }: ExecArgs) {
         assert.ok(blocked); session.close();
       } finally { await blocker.commit(); }
       await rejected; assert.equal((await fixture.row()).request_bytes, null);
-      session = await journal.openVerifiedAuthoritySession(bytes(fixture.command), descriptor, context, transport, selected);
+      session = await journal.openVerifiedAuthorityRecovery(fixture.command.command_id, context, transport, selected);
       challenge = await session.recover(); const handle = await session.verifyRequest(challenge);
       assert.equal((await fixture.row()).request_bytes, compact);
       assert.equal(JSON.parse((await fixture.row()).start_response_bytes).recovered, true);
       const current = await session.describeVerifiedRequest(handle); assert.equal(current.execution_authorized, false);
-      other = await journal.openVerifiedAuthoritySession(bytes(fixture.command), descriptor, context, transport, selected);
+      other = await journal.openVerifiedAuthorityRecovery(fixture.command.command_id, context, transport, selected);
       await assert.rejects(other.describeVerifiedRequest(handle), /Verified authority session is unavailable/);
       await assert.rejects(session.describeVerifiedRequest(structuredClone(handle)), /Verified authority session is unavailable/);
       await other.recoverVerifiedRequest();

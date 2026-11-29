@@ -46,6 +46,18 @@ observed one START and one recovery request. The standalone build and 163
 development checks passed. The disposable database was retired. Hosted
 approval and enrollment remain open.
 
+### Recover retained approval by original ID
+
+The internal recovery sessions now open without the original preview or a
+replacement provider descriptor. In the local mTLS run, a cart change invalidated
+the checkout preview and recovery returned the retained result by its original
+ID. Missing IDs, other accounts, and a session whose account association was
+withdrawn refused before transport. The signed-request suite recovered and
+verified the retained request with the pinned verifier. It also exercised
+session-local handles and cancellation while a database write was blocked.
+The standalone build, 163 development checks, 47 native cart-context checks
+and 11 signed-request checks passed. Both disposable databases were retired.
+
 ## Why this increment
 
 The prior local SQLite command journal is a useful behavioral contract but is not the persistence owner for the selected Medusa/PostgreSQL application. The cart observation endpoint is read-only and explicitly not an atomic currentness fence. A native operation journal is required before ElevenID authority can be bound to an actual Medusa commerce effect.
