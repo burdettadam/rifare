@@ -27,25 +27,29 @@ export async function openNativeAuthoritySession(
   const fetchRequest = prototype.fetchRequestAfterAdmission.bind(transport);
   const owner = OperationJournalService.prototype;
   const admit = owner.admitForAuthority.bind(journal);
-  const retain = owner.retainAuthorityStart.bind(journal);
   const claim = owner.claimAuthorityDispatch.bind(journal);
   const recovery = owner.prepareRecovery.bind(journal);
   const observe = owner.observeAuthorityResponse.bind(journal);
-  const admitted = await admit(originalBytes, capturedContext);
+  function bindStart(start: RetainedStart, commandId: string) {
+    const encoded = codec.encodeDelegatedCommand(Buffer.from(start.command_bytes));
+    if (encoded.request.command !== "START_USE" || encoded.canonical_json !== start.command_bytes ||
+        encoded.command_digest !== start.command_digest || encoded.original_command_id !== commandId ||
+        !boundTo(JSON.parse(start.correlation))) throw unavailable();
+    return encoded;
+  }
+  const admitted = await admit(originalBytes, capturedContext, { descriptor: descriptorBytes, validate: bindStart });
   const commandId = admitted.operation.original_command_uuid;
   let ticket = admitted.send_ticket;
   let retained: RetainedStart;
   if (ticket) {
-    retained = await retain(commandId, ticket, descriptorBytes, capturedContext);
+    if (!admitted.authority_start) throw unavailable();
+    retained = admitted.authority_start;
   } else {
     const previous = await recovery(commandId, capturedContext);
     if (!previous.authority_start) throw unavailable();
     retained = previous.authority_start as RetainedStart;
   }
-  const encoded = codec.encodeDelegatedCommand(Buffer.from(retained.command_bytes));
-  if (encoded.request.command !== "START_USE" || encoded.canonical_json !== retained.command_bytes ||
-      encoded.command_digest !== retained.command_digest || encoded.original_command_id !== commandId ||
-      !boundTo(JSON.parse(retained.correlation))) throw unavailable();
+  const encoded = bindStart(retained, commandId);
   const recoveryCommand = codec.createDelegatedRecovery(encoded.request).request;
   let closed = false;
   const cancellation = new AbortController();

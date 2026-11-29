@@ -30,6 +30,22 @@ authority qualification requires the provider worker's delegated-use HTTPS
 endpoint and enrolled caller. See the [staging record](MEDUSA-HTTPS-STAGING-01.md)
 and [qualification boundaries](../../docs/QUALIFICATION.md) for release status.
 
+### Atomic native START admission
+
+The native sender now commits the original operation and the complete START
+request in one PostgreSQL transaction. Malformed descriptors and mismatched
+configured callers refuse before an original is inserted. A retained
+operation reopens with its original provider request and stays recovery-only.
+
+The 47-check native run created a checkout preview and submitted its exact
+original bytes to the existing sender. A fixture constraint required the
+complete START on the first insertion. The local mTLS peer dropped the START
+response after receiving it. Rifare recovered the result with the same
+command ID, even when the reopen supplied a malformed descriptor. The peer
+observed one START and one recovery request. The standalone build and 163
+development checks passed. The disposable database was retired. Hosted
+approval and enrollment remain open.
+
 ## Why this increment
 
 The prior local SQLite command journal is a useful behavioral contract but is not the persistence owner for the selected Medusa/PostgreSQL application. The cart observation endpoint is read-only and explicitly not an atomic currentness fence. A native operation journal is required before ElevenID authority can be bound to an actual Medusa commerce effect.

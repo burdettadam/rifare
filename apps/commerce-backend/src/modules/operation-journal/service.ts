@@ -48,6 +48,10 @@ const historyColumns = [...statusColumns, "cart_id", "actor_digest", "command_di
   "native_payment_fingerprint", "native_payment_id", "native_payment_observed_at", ...executionColumns];
 type JournalConfiguration = ReturnType<typeof journalConfiguration>;
 type Merchant = NonNullable<ReturnType<typeof cartContextConfig>>;
+type AuthorityStartBinding = {
+  descriptor: Uint8Array;
+  validate(start: ReturnType<typeof nativeAuthorityStart>, commandId: string): void;
+};
 type JournalRow = ExecutionRow & {
   id: string; original_command_uuid: string; state: string; revision: number;
   cart_id: string; actor_digest: string; command_digest: string; privacy_hold: boolean;
@@ -788,12 +792,12 @@ export default class OperationJournalService {
   }
 
   /** Only the creating invocation receives the transient initial-send ticket. */
-  async admitForAuthority(input: Uint8Array, context: AdmissionContext) {
+  async admitForAuthority(input: Uint8Array, context: AdmissionContext, binding?: AuthorityStartBinding) {
     const ticket = randomBytes(32).toString("base64url");
     const ownerDigest = "sha256:" + createHash("sha256").update(ticket).digest("hex");
-    const result = await this.admitOriginal(input, context, ownerDigest);
+    const result = await this.admitOriginal(input, context, ownerDigest, binding);
     return { operation: result.operation, recovery_only: !result.created,
-      send_ticket: result.created ? ticket : null };
+      send_ticket: result.created ? ticket : null, ...(result.authorityStart ? { authority_start: result.authorityStart } : {}) };
   }
 
   /** Called after TLS. No network activity occurs inside this transaction. */
@@ -878,7 +882,8 @@ export default class OperationJournalService {
     });
   }
 
-  private async admitOriginal(input: Uint8Array, context: AdmissionContext, ownerDigest: string | null = null) {
+  private async admitOriginal(input: Uint8Array, context: AdmissionContext, ownerDigest: string | null = null,
+    binding?: AuthorityStartBinding) {
     const { merchant, key, privacyOperator, verifiedContext, subject } = journalConfiguration(context);
     const original = parseOriginalCommand(input);
     const { command, commandBytes, commandDigest } = original;
@@ -905,6 +910,13 @@ export default class OperationJournalService {
           }
 
           requireCommandCartMatch(original, locked);
+          const authorityStart = binding && nativeAuthorityStart(binding.descriptor, {
+            original_command_uuid: command.command_id, command_digest: commandDigest,
+            cart_id: command.cart_id, store_id: merchant.store_id,
+          });
+          // The sender's synchronous transport preflight runs before any row
+          // can retain a START ticket or a provider request.
+          if (authorityStart) binding!.validate(authorityStart, command.command_id);
           const [created] = await tx(operations).insert({
             ...subject,
             id: "rifop_" + randomUUID(),
@@ -919,9 +931,15 @@ export default class OperationJournalService {
             currency: locked.facts.currency_code,
             currency_exponent: locked.facts.currency_exponent,
             start_owner_digest: ownerDigest,
+            ...(authorityStart && {
+              start_command_bytes: authorityStart.command_bytes,
+              start_command_digest: authorityStart.command_digest,
+              start_correlation: authorityStart.correlation,
+              revision: 1,
+            }),
           }).onConflict("original_command_uuid").ignore().returning(statusColumns);
           if (!created) throw conflict();
-          return { operation: statusOf(created), created: true };
+          return { operation: statusOf(created), created: true, authorityStart };
         }, { isolationLevel: "serializable" });
       } catch (error) {
         if (attempt >= 3 || (error as { code?: string })?.code !== "40001") throw error;
