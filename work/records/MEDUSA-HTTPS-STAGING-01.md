@@ -185,10 +185,11 @@ HTTPS endpoint and enrolled Rifare caller for connected qualification.
 Live payment-provider acceptance and independently operated merchant transfer
 remain release gates.
 
-The standalone dependency inventory found a TypeScript peer mismatch and
-files covered by Medusa's Enterprise Materials notice. The release owner
-must resolve the applicable rights for the chosen build before deploying
-or distributing it. See the [standalone runtime review](../../docs/QUALIFICATION.md#standalone-runtime-dependency-review).
+PR #73 resolved the installed TypeScript peer mismatch. The standalone
+inventory also found files covered by Medusa's Enterprise Materials notice.
+The release owner must resolve the applicable rights for the chosen build
+before deploying or distributing it.
+[Standalone runtime review](../../docs/QUALIFICATION.md#standalone-runtime-dependency-review)
 
 ## Storefront approval submission and recovery
 
@@ -557,3 +558,20 @@ The three containers, temporary mounts and TLS issuer were retired. One primary
 checkout and zero linked worktrees were registered. The assigned HTTPS origin,
 real provider consent and callback registration, and connected delegated-use
 approval remain open.
+
+### PostgreSQL readiness rehearsal
+
+The standalone application from `8b074e6` built and installed on Linux
+amd64 with Node 24.14.1 and ran behind Nginx. The readiness probe returned
+200 with a healthy PostgreSQL 16.14 instance. While the database process
+was paused, 12 concurrent HTTPS readiness requests returned uncached 503
+responses in 1.011 seconds total. Medusa's liveness route still returned
+200. Resuming PostgreSQL restored readiness without restarting Medusa.
+The Admin sign-in, synthetic OIDC account setup, and four commerce holds
+also passed. All 164 development tests passed, and independent regression
+review found no source blocker.
+
+The three disposable containers and temporary build mounts were retired.
+Rifare had one primary checkout and zero linked worktrees. This exercise
+covered readiness during a stalled local database and recovery after
+resumption. Hosted cutover and physical durability remain open.

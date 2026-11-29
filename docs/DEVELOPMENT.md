@@ -168,10 +168,16 @@ assume the owner role nor change the schema or migration history.
 
 At the selected host, verify the listener is private, the proxy serves the
 configured origin with a valid certificate, and secrets and authentication
-callback parameters stay out of proxy logs. Verify health, authenticated Admin,
-the protected commerce responses, backup/restore, and rollback before accepting
-staging. Register and test the exact customer callback as a separate step with
-the identity provider owner.
+callback parameters stay out of proxy logs. Verify authenticated Admin, the
+protected commerce responses, backup/restore, and rollback before accepting
+staging. Register and test the exact customer callback with the identity
+provider owner.
+
+Use `GET /health` for process liveness and `GET /ready` for PostgreSQL
+readiness. Readiness returns 200 with `{"ready":true}` when the application
+can query PostgreSQL and 503 with `{"ready":false}` on failure or timeout.
+Responses are uncached. Use this check alongside authenticated Admin and
+commerce hold checks at cutover and after rollback.
 
 ### Nginx staging example
 
