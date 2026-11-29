@@ -174,6 +174,14 @@ temporary directory owned by the runtime user with mode 0700 worked in the
 [read-only runtime rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#unprivileged-read-only-runtime).
 Keep the proxy private key and migration credentials out of the runtime.
 
+For staging catalog images, mount a writable data directory at `static`
+inside the compiled server directory. Medusa stores public files there and
+returns URLs under the staging HTTPS origin. Keep this directory with the
+staging data when backing up, restoring, or switching application versions.
+The Nginx example serves common raster image formats on this prefix. Keep
+`private-uploads` separate from `static` and all public routes. Mount it
+separately only when qualifying a workflow that needs private storage.
+
 At the selected host, verify the listener is private, the proxy serves the
 configured origin with a valid certificate, and secrets and authentication
 callback parameters stay out of proxy logs. Verify authenticated Admin, the
@@ -202,6 +210,12 @@ the staging ingress restriction in place before starting the listener.
 ```nginx
 log_format rifare_staging '$request_method $uri $status $upstream_status $request_time';
 
+map $uri $rifare_reject_static {
+    default 0;
+    ~*^/static/.+\.(avif|gif|jpe?g|png|webp)$ 0;
+    ~*^/static/ 1;
+}
+
 server {
     listen 443 ssl;
     server_name staging.rifare.example;
@@ -213,6 +227,7 @@ server {
     error_log /dev/null;
 
     if ($http_host != staging.rifare.example) { return 421; }
+    if ($rifare_reject_static) { return 404; }
 
     location / {
         proxy_pass http://127.0.0.1:9000;

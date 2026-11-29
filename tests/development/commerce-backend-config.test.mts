@@ -72,6 +72,16 @@ test("HTTPS staging uses one configured origin and a loopback database", () => {
   assert.equal(config.admin.backendUrl, "/");
 });
 
+test("staging serves native file URLs on its HTTPS origin with separate private storage", () => {
+  const env = staging();
+  const config = localCommerceConfig({ ...env, RIFARE_WEB_ORIGIN: env.RIFARE_WEB_ORIGIN + "/" });
+  const files = config.modules.find(module => module.resolve === "@medusajs/medusa/file");
+  const options = files?.options?.providers[0].options;
+  assert.equal(options?.backend_url, env.RIFARE_WEB_ORIGIN + "/static");
+  assert.match(String(options?.private_upload_dir), /[\\/]private-uploads$/);
+  assert.ok(localCommerceConfig(valid()).modules.every(module => module.resolve !== "@medusajs/medusa/file"));
+});
+
 test("staging refuses ambiguous origins, remote databases and disposable execution", () => {
   for (const origin of [undefined, "http://staging.rifare.example", "https://127.0.0.1",
     "https://local.localhost", "https://[::1]", "https://staging.rifare.example/sub",
