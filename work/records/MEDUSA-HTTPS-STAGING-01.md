@@ -470,3 +470,28 @@ space measured 42.06 GB before and 42.06 GB after the run. No ports were publish
 The Rifare primary checkout was the sole writer with zero linked worktrees.
 On-host grants, connected identity and delegated approval, and the separate
 effect-worker role still require their own qualification.
+
+### Receiving-operator database restore
+
+The standalone build from `2bca4db` ran on Linux amd64 against a source and an
+independent receiving PostgreSQL 16.14 cluster. The source operator created a
+catalog tag through HTTPS. The database owner was refused a complete backup
+because `cart_promotion` enforces row-level security even for its owner. The
+disposable database administrator made the full archive with policies enabled.
+The receiving database owner restored it in a single transaction with grants and
+revocations included. Earlier harness attempts corrected missing session settings,
+the expected function attributes, and database-client credential passage.
+
+Five runtime permission refusals passed before and after restore. The restored
+runtime could neither alter the schema or journal, assume the owner role, change
+migration history, nor run the owner-only maintenance function. The function
+owners and the execution restriction were also verified directly. Both clusters
+used SCRAM. The receiving database refused the source runtime password.
+
+The receiving app bootstrapped a separate Admin account and used new session
+secrets. Its 16 HTTPS checks passed, including refusal of the original session
+cookie, retrieval of the same catalog tag ID and value, and all four commerce
+holds. The three containers, temporary mounts and in-memory archive were retired.
+Rifare had one primary checkout and zero linked worktrees. Hosted ingress,
+operational review of restored accounts, connected provider qualification and
+commercial acceptance remain open.
