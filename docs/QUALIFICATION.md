@@ -8,20 +8,26 @@ commercial-transfer or production acceptance.
 The owner retired the replaced SQLite code and its old qualification framework
 under ADR-0093. Removed tests are retired, not passed. Historical test totals,
 source/component inventories and artifacts do not qualify the simplified tree.
-The original native matrix remains recorded as failed and partial. A separate
-local run at `7c3ad84` exercised provider admission, provider return, payment
-commit, completion with lost acknowledgement, and observed completion. All 25
-privacy phases and 15 PostgreSQL restores passed. Each state was seeded on the
-compiled build and checked with the existing verifier for export, hold and
-erasure, restored recovery, erasure reconciliation, and uninstall
-reconciliation. The checks preserved the recorded attempt times and native
-effects without authorizing another execution. The disposable databases were
-retired and no login-capable execution roles remained.
+The original interrupted run remains recorded as failed and partial. Two
+subsequent local runs at `7c3ad84` and `f82940d` passed all twelve named
+recovery states using the same compiled application from `1af53ea`. The
+intervening commits changed documentation only.
 
-That run closes the missing observations for these five named states on the
-current application. The earlier seven states retain their historical source
-and build attribution. The records do not establish a complete matrix on one
-current build, physical durability, or connected payment-provider acceptance.
+- Seven states before a payment attempt passed 35 verification phases and 21
+  restores: claim commit, activation commit, order only, order-to-cart link
+  only, order-to-payment link only, cart completed only, and pre-payment.
+- Five later states passed 25 phases and 15 restores: provider admission,
+  provider return, payment commit, completion with lost acknowledgement,
+  and observed completion.
+
+Each state exercised export, hold and erasure, restored recovery, erasure
+reconciliation, and uninstall reconciliation. The verifier checked that
+existing native effects stayed unchanged during these operations and that
+payment-attempt markers remained present or absent as recorded at each
+boundary. All 48 disposable databases were retired. No login-capable
+execution roles remained. This evidence covers the named local states.
+Physical durability, the broader C12 fault qualification, and connected
+payment-provider acceptance remain open.
 
 Before release, resolve actual native findings and qualify the real provider
 endpoint/enrolled caller, customer journey, deployment isolation/durability,
