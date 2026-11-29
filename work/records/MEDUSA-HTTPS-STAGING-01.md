@@ -398,3 +398,29 @@ The synthetic mount, both disposable databases and test processes were
 retired. The primary Rifare checkout was the sole writer, with zero linked
 worktrees. A hosted test still needs the provider's enrolled caller,
 endpoint, trust and grants in the operator's existing custody.
+
+### Staging rehearsal after the managed signer handoff
+
+The local production-mode rehearsal used the compiled server at `dc44a21`.
+The build and merged commits had identical Git trees. The runtime lockfile
+and launcher matched the source files. Loopback HTTPS verified health,
+authenticated Admin, a Secure session cookie, and the checkout and payment
+holds on the original, restored, rolled-back and post-write recovered databases.
+After target interruption, the original database rejected the test account
+created on the restored target. A second interruption after a successful
+catalog edit recovered the same tag ID and value from the newer backup.
+
+The initial harness pointed its signer check at the wrong compiled module.
+A subsequent probe expected 401 on the approval routes. With customer sign-in
+disabled, the configured default is 404. Both approval routes returned 404
+throughout the completed rehearsal. The local TypeScript check and all 164
+development tests passed. The standalone npm audit reported zero findings for
+the locked production dependency graph. The rehearsal databases and processes
+were retired, including the first probe's database. One primary checkout and
+zero linked worktrees were registered.
+
+Hosted qualification still needs an assigned staging host and operator,
+the exact HTTPS origin, isolated PostgreSQL and the registered customer callback.
+Connected approval also needs the provider's enrolled caller and the managed
+signer in their operators' custody. The release owner still has to resolve
+the [runtime distribution review](../../docs/QUALIFICATION.md#standalone-runtime-dependency-review).
