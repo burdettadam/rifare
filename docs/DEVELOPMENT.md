@@ -60,6 +60,21 @@ qualification still require their own evidence.
 GitHub Actions remain unavailable due to cost restrictions. Run checks locally;
 do not dispatch CI. Protected merge/review requirements still apply.
 
+## Customer catalog
+
+For the optional catalog at `/shop`, create a Medusa publishable API key in
+Admin, link the intended sales channel, and set
+`RIFARE_CATALOG_PUBLISHABLE_KEY` before starting Medusa. The browser receives
+this public key and requests products directly from the native Store API.
+Use the same origin for the page and Store API. Leave the variable unset when
+the catalog should be unavailable.
+
+The page shows published product titles and thumbnails with native Medusa
+catalog filtering. Medusa applies its sales-channel filter when there is
+more than one channel. Keep products outside the public catalog unpublished
+on single-channel installations. Before enabling the catalog on staging,
+verify its visible products using the selected key.
+
 ## HTTPS staging candidate
 
 The `staging-medusa` profile targets one host with Medusa and an isolated
