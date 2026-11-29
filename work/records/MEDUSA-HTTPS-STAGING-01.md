@@ -671,3 +671,25 @@ and temporary mounts. The primary Rifare checkout was the sole writer with
 zero linked worktrees. This verifies the local isolation configuration.
 The deployment operator still needs to apply and check it on the assigned
 host.
+
+### Catalog image storage and restart
+
+At `e9ea3e0`, Medusa's native Admin upload returned the staging HTTPS URL
+for an authenticated PNG upload. The unprivileged app wrote to a separate
+mounted `static` directory. Nginx returned the original bytes with the PNG
+media type and `nosniff`. After restarting the application, the same URL
+returned identical bytes. Anonymous upload returned 401. A native text
+upload and a fixture in the separate private directory both returned 404
+when requested through the staging static route. The ingress selects
+raster extensions. Private upload and download workflows require their
+own qualification.
+
+The initial fixture placed a restricted private directory inside the
+compiled tree. Medusa encountered it during directory traversal and
+failed to start. The final staging configuration places private uploads
+beside the compiled tree. Both independent configuration reviews cleared
+this scope. The final build passed 165 development checks and 25 HTTPS
+checks, including database readiness and the four commerce holds. All
+fixture containers, databases, and both memory-backed volumes were retired.
+Hosted media backup, restore, and production storage qualification remain
+open.

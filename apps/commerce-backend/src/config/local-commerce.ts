@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
+import { join } from "node:path";
 
 // ADR-0089: two narrowly pinned native UI corrections, not a replacement
 // dashboard. Remove when fixed upstream releases are selected and requalified.
@@ -197,7 +198,13 @@ export function localCommerceConfig(env: Environment) {
         { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
         ...(identity ? [{ resolve: "./src/modules/external-identity", id: "external-oidc", options: identity }] : []),
       ] },
-    }, { resolve: "./src/modules/operation-journal" }, ...(testNativeExecution === "fenced-system" ? [{
+    }, { resolve: "./src/modules/operation-journal" }, ...(staging ? [{
+      resolve: "@medusajs/medusa/file",
+      options: { providers: [{
+        resolve: "@medusajs/medusa/file-local", id: "local",
+        options: { backend_url: web.origin + "/static", private_upload_dir: join(process.cwd(), "..", "private-uploads") },
+      }] },
+    }] : []), ...(testNativeExecution === "fenced-system" ? [{
       resolve: "@medusajs/medusa/payment", options: { providers: [{
         resolve: "./src/modules/fenced-system-payment", id: "fixture",
       }] },

@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -70,6 +71,16 @@ test("HTTPS staging uses one configured origin and a loopback database", () => {
   assert.equal(config.projectConfig.http.storeCors, env.RIFARE_WEB_ORIGIN);
   assert.equal(config.projectConfig.http.authCors, env.RIFARE_WEB_ORIGIN);
   assert.equal(config.admin.backendUrl, "/");
+});
+
+test("staging serves native file URLs on its HTTPS origin with separate private storage", () => {
+  const env = staging();
+  const config = localCommerceConfig({ ...env, RIFARE_WEB_ORIGIN: env.RIFARE_WEB_ORIGIN + "/" });
+  const files = config.modules.find(module => module.resolve === "@medusajs/medusa/file");
+  const options = files?.options?.providers[0].options;
+  assert.equal(options?.backend_url, env.RIFARE_WEB_ORIGIN + "/static");
+  assert.equal(options?.private_upload_dir, join(process.cwd(), "..", "private-uploads"));
+  assert.ok(localCommerceConfig(valid()).modules.every(module => module.resolve !== "@medusajs/medusa/file"));
 });
 
 test("staging refuses ambiguous origins, remote databases and disposable execution", () => {
