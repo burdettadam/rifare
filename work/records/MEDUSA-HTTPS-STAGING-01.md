@@ -376,3 +376,25 @@ running. The revised response describes uncertainty, and both independent
 reviews cleared the change. Both disposable databases and test processes
 were retired with zero login-capable fixture worker roles remaining.
 The primary Rifare checkout was the sole writer with zero linked worktrees.
+
+### Mounted approval authority
+
+The standalone storefront can load an operator-mounted binding through
+`RIFARE_SHOP_AUTHORITY_FILE`. The file pins one transport and signer context
+to the installation and maps customer identity/channel combinations to
+their grants. The request verifier and transport must agree on provider
+origin and correlation. Recovery uses the correlation stored with the
+original. The existing server resolver registration takes precedence.
+
+The standalone build, 164 development tests, 50 compiled HTTP checks and 15
+native request-retention groups passed. In the mounted case, the compiled
+handlers used a synthetic mTLS peer for one START, original recovery, and
+signed request retrieval. Wrong merchant, duplicate mappings, unmapped
+customer/identity/channel, and wrong recovery correlation were refused.
+The HTTP suite confirmed the default hold when the binding is absent.
+Both independent reviews cleared the change.
+
+The synthetic mount, both disposable databases and test processes were
+retired. The primary Rifare checkout was the sole writer, with zero linked
+worktrees. A hosted test still needs the provider's enrolled caller,
+endpoint, trust and grants in the operator's existing custody.

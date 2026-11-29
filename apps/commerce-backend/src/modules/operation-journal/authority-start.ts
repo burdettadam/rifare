@@ -6,11 +6,7 @@ const stringify = configure({ strict: true, deterministic: true, bigint: false }
 const uuid = /^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const invalid = () => new MedusaError(MedusaError.Types.INVALID_DATA, "Invalid authority START descriptor");
 
-/** Builds the public C1 wire representation from native ownership and a closed,
- * unverified grant/machine descriptor. It establishes no provider authority. */
-export function nativeAuthorityStart(input: Uint8Array, original: {
-  original_command_uuid: string; command_digest: string; cart_id: string; store_id: string;
-}) {
+export function parseNativeAuthorityDescriptor(input: Uint8Array) {
   if (!(input instanceof Uint8Array) || !input.byteLength || input.byteLength > 4096) throw invalid();
   const bytes = Buffer.from(input);
   let parsed: unknown;
@@ -33,6 +29,15 @@ export function nativeAuthorityStart(input: Uint8Array, original: {
       !Number.isSafeInteger(grant.revision) || grant.revision < 1 ||
       typeof grant.terms_digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(grant.terms_digest) ||
       stringify(parsed) !== bytes.toString("utf8")) throw invalid();
+  return { correlation, grant };
+}
+
+/** Builds the public C1 wire representation from native ownership and a closed
+ * operator-selected grant/machine descriptor. */
+export function nativeAuthorityStart(input: Uint8Array, original: {
+  original_command_uuid: string; command_digest: string; cart_id: string; store_id: string;
+}) {
+  const { correlation, grant } = parseNativeAuthorityDescriptor(input);
   const commandBytes = stringify({
     profile: "urn:marty:delegation-command:v1",
     command: "START_USE",

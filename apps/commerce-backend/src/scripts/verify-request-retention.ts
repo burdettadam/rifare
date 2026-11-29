@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
@@ -17,6 +19,7 @@ import type OperationJournalService from "../modules/operation-journal/service";
 import { prepareShopCheckout } from "../storefront/checkout-preview";
 import { recoverCheckoutApproval, shopCheckoutAuthority, startCheckoutApproval,
   type ShopCheckoutAuthorityResolver } from "../storefront/checkout-approval";
+import { createMountedShopAuthorityResolver, shopAuthorityResolver } from "../storefront/checkout-authority-config";
 
 /** Disposable native journal/cryptography tests. No deployed keys or providers. */
 export default async function verifyRequestRetention({ container }: ExecArgs) {
@@ -445,6 +448,50 @@ export default async function verifyRequestRetention({ container }: ExecArgs) {
             correlation: (await journal.prepareRecovery(command_id, context)).authority_start?.correlation });
           assert.deepEqual(peer.requests.slice(before).map((entry: any) =>
             entry.method === "GET" ? "GET" : JSON.parse(entry.raw.toString()).command), ["START_USE", "RECOVER_RESULT", "GET"]);
+          await check("C7-SHOP-MOUNTED-AUTHORITY uses the mounted server binding through START and recovery", async () => {
+            const directory = await mkdtemp(resolve(tmpdir(), "rifare-authority-"));
+            const path = resolve(directory, "binding.json");
+            const previousPath = process.env.RIFARE_SHOP_AUTHORITY_FILE;
+            const customerBinding = { customer_id: customer.id, auth_identity_id: identity.id, channel_id: channels[0].id,
+              grant: JSON.parse(descriptor.toString()).grant };
+            const config = { ...merchant, transport: peer.config, request_trust: selectedTrust, customers: [customerBinding] };
+            try {
+              await writeFile(path, bytes({ ...config, merchant_namespace: "different-installation" }), { mode: 0o600 });
+              await assert.rejects(createMountedShopAuthorityResolver(path, journal), /RIFARE_SHOP_AUTHORITY_CONFIGURATION_INVALID/);
+              await writeFile(path, bytes({ ...config, customers: [customerBinding, customerBinding] }));
+              await assert.rejects(createMountedShopAuthorityResolver(path, journal), /RIFARE_SHOP_AUTHORITY_CONFIGURATION_INVALID/);
+              await writeFile(path, bytes(config));
+              process.env.RIFARE_SHOP_AUTHORITY_FILE = path;
+              const mountedResolver = await shopAuthorityResolver(request({}).scope);
+              assert.ok(mountedResolver);
+              const lookup = { commandId: command_id, channel: channels[0].id, cartId: cart.id };
+              assert.equal(await mountedResolver({ ...lookup, actor: foreign.auth_context }), undefined);
+              assert.equal(await mountedResolver({ ...lookup, actor: { ...context.actor, auth_identity_id: otherIdentity.id } }), undefined);
+              assert.equal(await mountedResolver({ ...lookup, actor: context.actor, channel: "sc_unmapped" }), undefined);
+              assert.equal(await mountedResolver({ commandId: command_id, actor: context.actor, channel: channels[0].id,
+                correlation: "{}" }), undefined);
+              const { preview: next } = await prepareShopCheckout(request({}), cart.id, {
+                customer: customer.id, region: regions[0].id, channel: channels[0].id,
+              });
+              const { command_id: nextId, expires_at: expiry, preview_proof: proof } = next;
+              const start = { cart_id: cart.id, command_id: nextId, expires_at: expiry, preview_proof: proof };
+              const mountedBefore = peer.requests.length;
+              assert.deepEqual(await call(startCheckoutApproval, request(start)), { status: 202,
+                body: { state: "recovery_required", command_id: nextId } });
+              assert.deepEqual(await call(recoverCheckoutApproval, request({ command_id: nextId })), { status: 202,
+                body: { state: "awaiting_approval", command_id: nextId } });
+              const matched = await postgres("rifare_operation").where({ original_command_uuid: nextId }).first();
+              assert.equal(JSON.parse(matched.start_command_bytes).grant.id, customerBinding.grant.id);
+              assert.equal(matched.request_bytes, compact);
+              assert.deepEqual(peer.requests.slice(mountedBefore).map((entry: any) =>
+                entry.method === "GET" ? "GET" : JSON.parse(entry.raw.toString()).command), ["START_USE", "RECOVER_RESULT", "GET"]);
+            } finally {
+              if (previousPath === undefined) delete process.env.RIFARE_SHOP_AUTHORITY_FILE;
+              else process.env.RIFARE_SHOP_AUTHORITY_FILE = previousPath;
+              await unlink(path).catch(error => { if (error.code !== "ENOENT") throw error; });
+              await rmdir(directory);
+            }
+          });
           await check("C7-SHOP-APPROVAL-OFFLINE rechecks the retained signed request without the provider", async () => {
             const retained = await row();
             const connections = peer.connections;
