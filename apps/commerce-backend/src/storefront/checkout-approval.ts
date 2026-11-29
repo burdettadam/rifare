@@ -94,7 +94,7 @@ export async function recoverCheckoutApproval(req: AuthenticatedMedusaRequest, r
     const commandId = data.command_id;
     if (Object.keys(data).length !== 1 || typeof commandId !== "string" || !originalId.test(commandId)) throw unavailable();
     const { scope, context, resolve, journal } = await approvalContext(req);
-    const { authority_start } = await journal.prepareRecovery(commandId, context);
+    const { authority_start, request_retained } = await journal.prepareRecovery(commandId, context);
     if (!authority_start?.correlation) throw authorityUnavailable();
     const binding = await resolve(Object.freeze({ actor: context.actor, channel: scope.channel, commandId,
       correlation: authority_start.correlation }));
@@ -103,7 +103,9 @@ export async function recoverCheckoutApproval(req: AuthenticatedMedusaRequest, r
     await requireBoundAuthority({ transport, verifier });
     const session = await journal.openVerifiedAuthorityRecovery(commandId, context, transport, verifier);
     try {
-      const handle = await session.verifyRequest(await session.recover());
+      const handle = request_retained
+        ? await session.recoverVerifiedRequest()
+        : await session.verifyRequest(await session.recover());
       await session.describeVerifiedRequest(handle);
       res.status(202).json({ state: "awaiting_approval", command_id: commandId });
     } finally {

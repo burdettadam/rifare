@@ -445,6 +445,20 @@ export default async function verifyRequestRetention({ container }: ExecArgs) {
             correlation: (await journal.prepareRecovery(command_id, context)).authority_start?.correlation });
           assert.deepEqual(peer.requests.slice(before).map((entry: any) =>
             entry.method === "GET" ? "GET" : JSON.parse(entry.raw.toString()).command), ["START_USE", "RECOVER_RESULT", "GET"]);
+          await check("C7-SHOP-APPROVAL-OFFLINE rechecks the retained signed request without the provider", async () => {
+            const retained = await row();
+            const connections = peer.connections;
+            await peer.close();
+            assert.deepEqual(await call(recoverCheckoutApproval, request({ command_id }, resolver)),
+              { status: 202, body: { state: "awaiting_approval", command_id } });
+            assert.deepEqual(await row(), retained);
+            assert.equal(peer.connections, connections);
+            assert.equal((await call(recoverCheckoutApproval, foreign)).status, 403);
+            const [line] = await carts.listLineItems({ cart_id: cart.id });
+            await carts.updateLineItems(line.id, { quantity: 2 });
+            assert.equal((await call(recoverCheckoutApproval, request({ command_id }, resolver))).status, 409);
+            assert.deepEqual(await row(), retained);
+          });
         } finally {
           for (const [name, value] of previous) {
             if (value === undefined) delete process.env[name];
