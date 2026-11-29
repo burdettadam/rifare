@@ -719,3 +719,27 @@ holds passed. Both attempts retired all owned containers, databases,
 temporary mounts, and in-memory data. One primary checkout and zero
 linked worktrees were registered. Hosted backup storage, origin migration,
 private media and independent receiving-operator acceptance remain open.
+
+### Catalog media at a different origin
+
+The exact `7789bd5` standalone build restored a synthetic catalog into an
+independent PostgreSQL 16.14 cluster and a fresh media directory. The
+receiving runtime used a different HTTPS origin and credentials. The
+restored product still referenced the source origin in its local image and
+thumbnail URL. The same media path on the receiving origin served the
+original PNG bytes. The receiving proxy refused the source hostname.
+
+With receiving ingress kept private, the receiving operator updated the
+product through native Admin using its complete image list with IDs. The
+local image and thumbnail moved to the receiving HTTPS origin. The product,
+variant, and both image IDs remained stable. The unrelated external image
+URL remained unchanged. A database read before and after the update confirmed
+that the original variant-to-image association was retained. The new image
+URL and checksum also matched after restarting the app and rotating session
+secrets. Prior credentials were refused and the four commerce holds passed.
+
+The test covered one local PNG and one external URL. A receiving operator
+still needs to reconcile all live catalog references and verify the actual
+origin, storage, and provider access. All three fixture containers,
+temporary mounts and in-memory archives were retired. Rifare had one
+primary checkout and zero linked worktrees.
