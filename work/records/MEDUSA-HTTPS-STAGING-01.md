@@ -277,3 +277,31 @@ mTLS peer, the original owner recovered status from the unchanged journal row.
 A foreign customer and a changed cart were refused. Both independent reviews
 cleared the scoped implementation. The two disposable databases were retired.
 The primary checkout was the sole writer, with zero linked worktrees.
+
+### Standalone install and operator bootstrap
+
+The compiled `4479d44` runtime was copied into a disposable Windows directory
+outside the checkout, without installed packages. Using Node 24.14.1 and npm
+11.11.0, `npm ci --offline --omit=dev --ignore-scripts --no-audit --no-fund`
+reproduced the production install from the local npm cache. The lock stayed
+byte-identical. All 943 installed manifests found at locked paths matched
+their versions, and Medusa resolved from the new installation.
+
+The installed runtime migrated a fresh PostgreSQL database and bootstrapped
+a disposable operator. Through the loopback HTTPS proxy, health, the Admin
+shell and its compiled entry asset, the Secure Admin session and the shop
+returned successfully. Anonymous Admin and incorrect credentials received
+401. The unconfigured approval controls stayed hidden, and checkout and
+payment returned the documented 503 hold.
+
+The task-owned copy and dependency tree were allocated to test a fresh
+install and retired afterward. The smoke passed but the runner reported
+an error during Windows temporary-directory cleanup. After the processes
+exited, an extended-path cleanup removed the verified generated tree.
+The disposable database was dropped and Windows C: free space increased
+by about 433 MB during cleanup. The primary checkout remained the sole
+checkout. Installation and HTTP evidence are retained locally.
+
+This was a single-operator local rehearsal with a populated cache. Receiving
+operator acceptance, on-host installation and rights for the chosen release
+remain open.
