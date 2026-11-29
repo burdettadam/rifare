@@ -146,6 +146,14 @@ were reaching the original database. The rehearsal had no commerce writes.
 Both databases and their processes were retired. On-host and post-write
 rollback qualify separately.
 
+The shipping-selection merge `3768b12` passed the same local HTTPS
+backup, restore and rollback rehearsal. Health and the Admin shell returned
+200 on the original database and after cutover. The operator's Secure
+session worked in both states. An interrupted restored target returned
+502. Returning to the original restored health and operator access, and
+refused the account seeded only on the restored target. The two disposable
+databases and the local test runtime were retired.
+
 Rifare owns the staging application, ingress and database rehearsal.
 The host and HTTPS hostname are pending selection by the deployment owner.
 Once assigned, Rifare can verify restricted ingress, the certificate,
