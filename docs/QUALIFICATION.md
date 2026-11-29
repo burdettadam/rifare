@@ -217,3 +217,16 @@ System payment fixture's upstream provider input matched the previous
 release byte for byte. See the
 [staging work record](../work/records/MEDUSA-HTTPS-STAGING-01.md#medusa-2231)
 for exact-candidate qualification.
+
+The relocated minimum-Node build from `27b31ec`
+contained the three packages' individual `LICENSE` files. Each matched
+the corresponding file in the upstream 2.23.1 source tag byte for byte.
+Four Admin packages still omit both a manifest license and a top-level
+notice in the install. Their version-tagged source manifests are under
+`packages/admin`, outside the three Enterprise directories. The versioned
+root license and Enterprise notice put the Admin integration code within
+the MIT scope. These source and installed-file observations support the
+release owner's attribution review. The exact distribution still needs
+rights and notice review for all bundled material.
+[Medusa 2.23.1 Admin source](https://github.com/medusajs/medusa/tree/v2.23.1/packages/admin)
+[Medusa 2.23.1 root license](https://raw.githubusercontent.com/medusajs/medusa/v2.23.1/LICENSE)
