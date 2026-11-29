@@ -232,7 +232,7 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         assert.equal(fallback, false);
         assert.equal(signal?.aborted, true);
         // The timer waits in elapsed time. Wall time can shift before the callback.
-        assert.ok(signerStartedAt > 0 && remainingAtHandoff > 0);
+        assert.ok(signerStartedAt > 0 && remainingAtHandoff >= 1_000, "Fixture needs at least one second of signing time");
         assert.ok(performance.now() - signerStartedAt >= remainingAtHandoff - 100,
           "Signer was canceled more than 100 ms before the expected deadline");
         assert.ok(requestBytes?.every(byte => byte === 0));
