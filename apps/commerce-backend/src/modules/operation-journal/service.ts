@@ -10,7 +10,7 @@ import { nativeAuthorityStart } from "./authority-start";
 import { authorityAdapters, openNativeAuthorityRecovery, openNativeAuthoritySession } from "./authority-sender";
 import { createPinnedRequestVerifier, PinnedRequestVerifier } from "./request-verifier";
 import { openVerifiedAuthorityRecovery, openVerifiedAuthoritySession } from "./request-session";
-import { openNativeContinuationRecovery, openNativeContinuationSession } from "./continuation-session";
+import { openNativeContinuationRecovery, openNativeContinuationSession, openNativeRetainedContinuation } from "./continuation-session";
 import { createNativeReceiptVerifier, NativeReceiptVerifier } from "./receipt-verifier";
 import { retainedNativeReceiptContext } from "./receipt-context";
 import { retainedNativeProofContext } from "./proof-context";
@@ -128,6 +128,11 @@ export default class OperationJournalService {
   async openContinuationRecovery(commandId: string, context: AdmissionContext,
     transport: unknown, requestVerifier: unknown, receiptVerifier: unknown) {
     return openNativeContinuationRecovery(this, commandId, context, transport, requestVerifier, receiptVerifier);
+  }
+
+  async openRetainedContinuation(commandId: string, context: AdmissionContext,
+    transport: unknown, requestVerifier: unknown, receiptVerifier: unknown) {
+    return openNativeRetainedContinuation(this, commandId, context, transport, requestVerifier, receiptVerifier);
   }
 
   /** Internal server construction, never customer-selected trust or keys. */

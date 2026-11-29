@@ -119,3 +119,18 @@ export async function shopAuthorityResolver(scope: Scope): Promise<ShopCheckoutA
   }
   if (mounted.path === path) return mounted.resolver;
 }
+
+/** For a server-owned proof consumer with verified native customer context. */
+export async function openShopCheckoutContinuation(scope: Scope, commandId: string, context: Context) {
+  const actor = Object.freeze({ ...context.actor });
+  const salesChannelIds = [...context.salesChannelIds];
+  const captured: Context = { actor, salesChannelIds };
+  const journal = scope.resolve<OperationJournalService>(operationJournalModule);
+  const { authority_start, request_retained } = await journal.prepareRecovery(commandId, captured);
+  const resolve = await shopAuthorityResolver(scope);
+  if (!resolve || salesChannelIds.length !== 1 || !authority_start?.correlation || !request_retained) throw invalid();
+  const binding = await resolve(Object.freeze({ actor, commandId, channel: salesChannelIds[0],
+    correlation: authority_start.correlation }));
+  if (!binding?.receiptVerifier) throw invalid();
+  return journal.openRetainedContinuation(commandId, captured, binding.transport, binding.verifier, binding.receiptVerifier);
+}

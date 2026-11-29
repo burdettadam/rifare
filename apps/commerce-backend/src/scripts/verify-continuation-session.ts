@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:https";
+import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import type { ServerResponse, IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { resolve } from "node:path";
@@ -12,6 +14,7 @@ import { createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow } from "@medus
 import { nativeReceiptFixture, bytes } from "./native-receipt-fixture";
 import { authorityAdapters } from "../modules/operation-journal/authority-assets";
 import { recoverCheckoutApproval, shopCheckoutAuthority } from "../storefront/checkout-approval";
+import { openShopCheckoutContinuation, shopAuthorityResolver } from "../storefront/checkout-authority-config";
 
 /** Actual native owner + explicit mTLS composition with genuine synthetic C7/C8
  * signatures. The peer is a diagnostic, never a connected provider or VP verifier. */
@@ -87,8 +90,6 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
     fixture = await nativeReceiptFixture(container, config.origin); original = await fixture.makeOriginal();
     config.correlation = { provider_ref: fixture.trust.provider_ref, organization_id: fixture.trust.organization_id, actor: fixture.trust.actor };
     client = new wire.PublicDelegatedUseClient(config);
-    const open = () => fixture.journal.openContinuationSession(bytes(original.command), bytes(original.descriptor), fixture.context,
-      client, fixture.requestVerifier, fixture.verifier);
     const reopen = () => fixture.journal.openContinuationRecovery(original.command.command_id, fixture.context,
       client, fixture.requestVerifier, fixture.verifier);
     const assertRecoveryOnly = (value: object) => {
@@ -106,7 +107,46 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       assert.equal(applicationBytes, plaintext);
       assert.equal(await fixture.postgres("rifare_operation").where({ original_command_uuid: missing }).first(), undefined);
     });
-    session = await open(); const challenge = await session.recover();
+    await check("mounted-shop-consumer-joins-verified-original-without-START-or-admission", async () => {
+      const directory = await mkdtemp(resolve(tmpdir(), "rifare-continuation-"));
+      const path = resolve(directory, "binding.json");
+      const previousPath = process.env.RIFARE_SHOP_AUTHORITY_FILE;
+      try {
+        await writeFile(path, bytes({ ...fixture.merchant, transport: config, request_trust: fixture.requestTrust,
+          receipt_trust: fixture.trust, customers: [{ customer_id: fixture.customer.id, auth_identity_id: fixture.identity.id,
+            channel_id: fixture.context.salesChannelIds[0], grant: original.descriptor.grant }] }), { mode: 0o600 });
+        process.env.RIFARE_SHOP_AUTHORITY_FILE = path;
+        const commandId = original.command.command_id;
+        const before = await original.row(), requestCount = requests.length;
+        const missing = randomUUID();
+        await assert.rejects(openShopCheckoutContinuation(container, missing, fixture.context));
+        assert.equal(await fixture.postgres("rifare_operation").where({ original_command_uuid: missing }).first(), undefined);
+        const unverified = await fixture.makeOriginal(false);
+        await assert.rejects(openShopCheckoutContinuation(container, unverified.command.command_id, fixture.context));
+        const { authority_start } = await fixture.journal.prepareRecovery(commandId, fixture.context);
+        assert.ok(authority_start?.correlation);
+        const resolve = await shopAuthorityResolver(container);
+        const selected = await resolve?.({ actor: fixture.context.actor, channel: fixture.context.salesChannelIds[0],
+          commandId, correlation: authority_start.correlation });
+        assert.ok(selected?.transport instanceof wire.PublicDelegatedUseClient);
+        client.close();
+        client = selected.transport;
+        const retired = await fixture.journal.createAuthorityRequestVerifier(bytes(fixture.requestTrust));
+        retired.close();
+        await assert.rejects(fixture.journal.openRetainedContinuation(commandId, fixture.context,
+          client, retired, fixture.verifier));
+        session = await openShopCheckoutContinuation(container, commandId, fixture.context);
+        assert.equal("start" in session, false);
+        assert.equal(requests.length, requestCount);
+        assert.deepEqual(await original.row(), before);
+      } finally {
+        if (previousPath === undefined) delete process.env.RIFARE_SHOP_AUTHORITY_FILE;
+        else process.env.RIFARE_SHOP_AUTHORITY_FILE = previousPath;
+        await unlink(path).catch(error => { if (error.code !== "ENOENT") throw error; });
+        await rmdir(directory);
+      }
+    });
+    const challenge = await session.recover();
     let handle: unknown;
     await check("prepared-unclaimed-restart-with-retired-C7-cannot-first-dispatch-via-recovery", async () => {
       const main = original, pending = await fixture.makeOriginal(), selected = await fixture.journal.createAuthorityRequestVerifier(bytes(fixture.requestTrust));

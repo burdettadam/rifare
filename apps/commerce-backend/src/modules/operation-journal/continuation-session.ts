@@ -3,6 +3,8 @@ import OperationJournalService from "./service";
 import { openVerifiedAuthorityRecovery, openVerifiedAuthoritySession } from "./request-session";
 import { authorityAdapters } from "./authority-assets";
 import { PreparedProofAssociation } from "./proof-association";
+import { PinnedRequestVerifier } from "./request-verifier";
+import { NativeReceiptVerifier } from "./receipt-verifier";
 
 type Context = Parameters<OperationJournalService["admit"]>[1];
 const unavailable = (): never => { throw new Error("NATIVE_CONTINUATION_UNAVAILABLE"); };
@@ -14,6 +16,25 @@ export async function openNativeContinuationSession(journal: OperationJournalSer
   const captured = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
   const native = await openVerifiedAuthoritySession(journal, input, descriptor, captured, transport, requestVerifier);
   return Object.freeze({ ...await bindContinuation(journal, captured, native, transport, requestVerifier, receiptVerifier), start: native.start });
+}
+
+/** A server-owned proof consumer can join an already verified original.
+ * First proof/finalization still have their own native one-use admissions. */
+export async function openNativeRetainedContinuation(journal: OperationJournalService, commandId: string,
+  context: Context, transport: unknown, requestVerifier: unknown, receiptVerifier: unknown) {
+  const captured = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
+  const { wire } = await authorityAdapters();
+  if (!(requestVerifier instanceof PinnedRequestVerifier) || !(receiptVerifier instanceof NativeReceiptVerifier) ||
+      !(transport instanceof wire.PublicDelegatedUseClient) || !wire.PublicDelegatedUseClient.prototype.boundToOrigin.call(transport,
+        PinnedRequestVerifier.prototype.transportBinding.call(requestVerifier).origin)) unavailable();
+  const native = await openVerifiedAuthorityRecovery(journal, commandId, captured, transport, requestVerifier);
+  try {
+    await native.recoverVerifiedRequest();
+    return Object.freeze(await bindContinuation(journal, captured, native, transport, requestVerifier, receiptVerifier));
+  } catch (error) {
+    native.close();
+    throw error;
+  }
 }
 
 /** Reopen retained results without any first-dispatch actions. */
