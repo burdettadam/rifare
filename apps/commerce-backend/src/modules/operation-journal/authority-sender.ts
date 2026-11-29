@@ -6,17 +6,28 @@ export { authorityAdapters } from "./authority-assets";
 
 type Context = Parameters<OperationJournalService["admit"]>[1];
 type RetainedStart = { command_bytes: string; command_digest: string; correlation: string };
+type Selection = { original: Buffer; descriptor: Buffer } | { commandId: string };
 const unavailable = () => new MedusaError(MedusaError.Types.NOT_ALLOWED, "Authority sender is unavailable");
 
 export async function openNativeAuthoritySession(
   journal: OperationJournalService, input: Uint8Array, descriptor: Uint8Array,
   context: Context, transport: unknown,
 ) {
-  if (!(journal instanceof OperationJournalService) || !(input instanceof Uint8Array) ||
-      !(descriptor instanceof Uint8Array) || input.byteLength > 1024 || descriptor.byteLength > 4096) {
-    throw unavailable();
-  }
-  const originalBytes = Buffer.from(input), descriptorBytes = Buffer.from(descriptor);
+  if (!(input instanceof Uint8Array) || !(descriptor instanceof Uint8Array) ||
+      input.byteLength > 1024 || descriptor.byteLength > 4096) throw unavailable();
+  return openSender(journal, { original: Buffer.from(input), descriptor: Buffer.from(descriptor) }, context, transport);
+}
+
+/** Restarts from the retained original, independently of the shopper's checkout preview. */
+export async function openNativeAuthorityRecovery(
+  journal: OperationJournalService, commandId: string, context: Context, transport: unknown,
+) {
+  const { operation, recover, requestArtifact, close } = await openSender(journal, { commandId }, context, transport);
+  return Object.freeze({ operation, recovery_only: true as const, recover, requestArtifact, close });
+}
+
+async function openSender(journal: OperationJournalService, selection: Selection, context: Context, transport: unknown) {
+  if (!(journal instanceof OperationJournalService)) throw unavailable();
   const capturedContext = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
   const { wire, codec } = await authorityAdapters();
   if (!(transport instanceof wire.PublicDelegatedUseClient)) throw unavailable();
@@ -37,12 +48,14 @@ export async function openNativeAuthoritySession(
         !boundTo(JSON.parse(start.correlation))) throw unavailable();
     return encoded;
   }
-  const admitted = await admit(originalBytes, capturedContext, { descriptor: descriptorBytes, validate: bindStart });
-  const commandId = admitted.operation.original_command_uuid;
-  let ticket = admitted.send_ticket;
+  const admitted = "original" in selection
+    ? await admit(selection.original, capturedContext, { descriptor: selection.descriptor, validate: bindStart })
+    : undefined;
+  const commandId = "commandId" in selection ? selection.commandId : admitted!.operation.original_command_uuid;
+  let ticket = admitted?.send_ticket ?? null;
   let retained: RetainedStart;
   if (ticket) {
-    if (!admitted.authority_start) throw unavailable();
+    if (!admitted?.authority_start) throw unavailable();
     retained = admitted.authority_start;
   } else {
     const previous = await recovery(commandId, capturedContext);

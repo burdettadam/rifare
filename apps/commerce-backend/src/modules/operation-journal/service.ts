@@ -7,9 +7,9 @@ import { cartContextConfig } from "../../config/local-commerce";
 import { lockCartOwner, readLockedCartFacts } from "./cart-facts";
 import { parseOriginalCommand, requireCommandCartMatch } from "./command";
 import { nativeAuthorityStart } from "./authority-start";
-import { authorityAdapters, openNativeAuthoritySession } from "./authority-sender";
+import { authorityAdapters, openNativeAuthorityRecovery, openNativeAuthoritySession } from "./authority-sender";
 import { createPinnedRequestVerifier, PinnedRequestVerifier } from "./request-verifier";
-import { openVerifiedAuthoritySession } from "./request-session";
+import { openVerifiedAuthorityRecovery, openVerifiedAuthoritySession } from "./request-session";
 import { openNativeContinuationSession } from "./continuation-session";
 import { createNativeReceiptVerifier, NativeReceiptVerifier } from "./receipt-verifier";
 import { retainedNativeReceiptContext } from "./receipt-context";
@@ -95,6 +95,11 @@ export default class OperationJournalService {
     return openNativeAuthoritySession(this, input, descriptor, context, transport);
   }
 
+  /** Internal recovery accepts only an existing original ID and current native context. */
+  async openAuthorityRecovery(commandId: string, context: AdmissionContext, transport: unknown) {
+    return openNativeAuthorityRecovery(this, commandId, context, transport);
+  }
+
   async createAuthorityTransport(configuration: unknown) {
     const { wire } = await authorityAdapters();
     return new wire.PublicDelegatedUseClient(configuration);
@@ -108,6 +113,10 @@ export default class OperationJournalService {
   async openVerifiedAuthoritySession(input: Uint8Array, descriptor: Uint8Array, context: AdmissionContext,
     transport: unknown, verifier: unknown) {
     return openVerifiedAuthoritySession(this, input, descriptor, context, transport, verifier);
+  }
+
+  async openVerifiedAuthorityRecovery(commandId: string, context: AdmissionContext, transport: unknown, verifier: unknown) {
+    return openVerifiedAuthorityRecovery(this, commandId, context, transport, verifier);
   }
 
   async openContinuationSession(input: Uint8Array, descriptor: Uint8Array, context: AdmissionContext,
