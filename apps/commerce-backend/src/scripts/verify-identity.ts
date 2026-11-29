@@ -15,7 +15,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { checkCartAccess } from "../cart-context/policy";
 import { runWithStoreCartAccess } from "../cart-context/store-access";
-import { claimShopGuestCart, getShopGuestCart, saveAccountDelivery, saveAccountShipping } from "../storefront/account-cart";
+import { claimShopGuestCart, getShopGuestCart, previewAccountCheckout, saveAccountDelivery, saveAccountShipping } from "../storefront/account-cart";
 
 const origin = "http://127.0.0.1:19037";
 const issuer = "http://127.0.0.1:19036/auth/v1";
@@ -444,6 +444,11 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     const deliveryRead = deliveryPath + "?id=" + accountCart.id;
     const shippingPath = shopCartPath + "/shipping";
     const shippingRead = shippingPath + "?id=" + accountCart.id;
+    const checkoutPreview = (input: object = {}, cookie = shopCookie, requestOrigin?: string) =>
+      request(shopCartPath + "/checkout-preview", {
+        method: "POST", cookie, origin: requestOrigin, body: { cart_id: accountCart.id, ...input },
+      });
+    assert.equal((await checkoutPreview()).status, 409);
     const chooseRate = (rate: { id: string; quote: string }, cookie = shopCookie, requestOrigin?: string) =>
       request(shippingPath, { method: "POST", body: { cart_id: accountCart.id, option_id: rate.id, quote: rate.quote },
         cookie, origin: requestOrigin });
@@ -503,8 +508,9 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     const faultConfig = {
       RIFARE_WEB_ORIGIN: origin, RIFARE_CATALOG_PUBLISHABLE_KEY: keys[0].token,
       RIFARE_SHOP_CART_REGION_ID: shopRegion.id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: shopChannel.id,
+      RIFARE_MERCHANT_NAMESPACE: "identity-fixture", RIFARE_NATIVE_STORE_ID: shopStore.id,
     };
-    const callAccountRoute = async (handler: typeof saveAccountDelivery, body: object, cookie = shopCookie) => {
+    const callAccountRoute = async (handler: typeof saveAccountDelivery, body: object, cookie = shopCookie, scope: unknown = container) => {
       const previousConfig = Object.entries(faultConfig).map(([name, value]) => {
         const previous = process.env[name];
         process.env[name] = value;
@@ -513,7 +519,7 @@ export default async function verifyIdentity({ container }: ExecArgs) {
       let faultStatus = 200;
       try {
         await handler({
-          scope: container, auth_context: decode(shopCookie.slice("rifare_shop=".length)),
+          scope, auth_context: decode(shopCookie.slice("rifare_shop=".length)),
           headers: { origin, cookie }, query: {}, body: { cart_id: accountCart.id, ...body },
         } as unknown as AuthenticatedMedusaRequest, {
           setHeader() { return this; },
@@ -585,6 +591,47 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal(delivered.status, 200);
     assert.equal(delivered.value.shipping_pending, false);
     assert.equal(delivered.value.totals.shipping_total, "4.5");
+    await nativeCartService.updateAddresses({ id: addressRow.id, city: "   " });
+    try {
+      assert.equal((await checkoutPreview()).status, 409);
+    } finally {
+      await nativeCartService.updateAddresses({ id: addressRow.id, city: movedAddress.city });
+    }
+    const beforePreviewOperations = await postgres("rifare_operation").count("id");
+    const preview = await checkoutPreview();
+    assert.equal(preview.status, 200, JSON.stringify(preview.value));
+    assert.equal(preview.headers.get("cache-control"), "no-store");
+    assert.deepEqual(Object.keys(preview.value).sort(), ["amount", "command_id", "currency", "expires_at", "preview_proof", "state"]);
+    assert.equal(preview.value.state, "approval_required");
+    assert.equal(preview.value.amount, delivered.value.totals.total);
+    assert.equal(preview.value.currency, "usd");
+    const { command_id, expires_at, preview_proof } = preview.value;
+    const reviewed = { command_id, expires_at, preview_proof };
+    assert.deepEqual((await checkoutPreview(reviewed)).value, preview.value);
+    assert.equal((await checkoutPreview(reviewed, freshSetup)).status, 403);
+    assert.equal((await checkoutPreview(reviewed, shopCookie, "omit")).status, 403);
+    assert.equal((await checkoutPreview({ ...reviewed, command_id: randomUUID() })).status, 409);
+    assert.equal((await checkoutPreview({ ...reviewed, expires_at: Date.now() - 1 })).status, 409);
+    assert.equal((await checkoutPreview({ ...reviewed, amount: "0" })).status, 403);
+    const [previewLine] = await nativeCartService.listLineItems({ cart_id: accountCart.id });
+    let changedBeforeSql = false;
+    const previewScope = {
+      resolve(key: string) {
+        if (key !== ContainerRegistrationKeys.PG_CONNECTION) return container.resolve(key);
+        return { transaction: async (...args: Parameters<typeof postgres.transaction>) => {
+          await nativeCartService.updateLineItems(previewLine.id, { quantity: Number(previewLine.quantity) + 1 });
+          changedBeforeSql = true;
+          return postgres.transaction(...args);
+        } };
+      },
+    };
+    try {
+      assert.equal(await callAccountRoute(previewAccountCheckout, {}, shopCookie, previewScope), 409);
+      assert.equal(changedBeforeSql, true);
+    } finally {
+      await nativeCartService.updateLineItems(previewLine.id, { quantity: previewLine.quantity });
+    }
+    assert.deepEqual(await postgres("rifare_operation").count("id"), beforePreviewOperations);
     assert.equal((await chooseRate(quotedExpress)).status, 409);
     const currentRates = await listRates();
     const selectedQuote = currentRates.find((option) => option.id === standardRate.id)!;
@@ -625,6 +672,14 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal((await chooseRate(express)).status, 204);
     const applied = await nativeCartService.listShippingMethods({ cart_id: accountCart.id });
     assert.deepEqual(applied.map(({ shipping_option_id, amount }) => [shipping_option_id, String(amount)]), [[expressRate.id, "8.25"]]);
+    assert.equal((await checkoutPreview(reviewed)).status, 409);
+    const newPreview = await checkoutPreview();
+    assert.equal(newPreview.status, 200);
+    assert.notEqual(newPreview.value.command_id, command_id);
+    assert.notEqual(newPreview.value.amount, preview.value.amount);
+    assert.deepEqual(await postgres("rifare_operation").count("id"), beforePreviewOperations);
+    assert.equal((await request(`/store/carts/${accountCart.id}/complete`, { method: "POST", token: repeated.value.token, body: {} })).status, 503);
+    checks.push("shop-checkout-preview-binds-the-exact-current-original-without-admission");
     const [beforeAddressChange] = await listRates();
     assert.equal((await writeDelivery(address)).status, 204);
     assert.equal((await chooseRate(beforeAddressChange)).status, 409);
@@ -663,6 +718,7 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal(partialReview.status, 200);
     assert.equal(partialReview.value.shipping_pending, true);
     assert.equal(partialReview.value.totals.shipping_total, "4.5");
+    assert.equal((await checkoutPreview()).status, 409);
     await selectCurrent(secondRate.id);
     const completeReview = await request(reviewUrl, { cookie: shopCookie });
     assert.equal(completeReview.status, 200);

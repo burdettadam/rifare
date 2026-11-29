@@ -15,6 +15,7 @@ import { checkStoreCartWrite } from "../cart-context/store-access";
 import { decimal, observeCart } from "../cart-context/observation";
 import { cartContextConfig } from "../config/local-commerce";
 import { issueGuestCartProof, verifiedGuestCart } from "./guest-cart-proof";
+import { prepareShopCheckout, previewExpectation } from "./checkout-preview";
 
 export function shopCartConfig() {
   const region = process.env.RIFARE_SHOP_CART_REGION_ID;
@@ -580,6 +581,20 @@ export async function readAccountCart(req: AuthenticatedMedusaRequest, res: Medu
       { select: ["id", "created_at"], order: { created_at: "DESC", id: "DESC" }, skip: page * size, take: size + 1 },
     );
     res.json({ carts: carts.slice(0, size).map(({ id, created_at }) => ({ id, created_at })), has_more: carts.length > size });
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
+
+export async function previewAccountCheckout(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    requireShopOrigin(req);
+    const data = req.body as Record<string, unknown> | undefined;
+    if (Object.keys(req.query ?? {}).length || !data || typeof data !== "object" || Array.isArray(data)) throw unavailable();
+    const id = cartId(data.cart_id);
+    const { preview } = await prepareShopCheckout(req, id, await accountCartScope(req), previewExpectation(data));
+    res.json(preview);
   } catch (error) {
     cartFailure(res, error);
   }

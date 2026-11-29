@@ -109,6 +109,8 @@ export function catalogPage(
         <p id="cart-review-status" role="status"></p>
         <dl id="review-amounts"></dl>
       </section>
+      <button id="checkout-preview-cart" type="button" hidden>Review checkout</button>
+      <p id="checkout-preview-status" role="status" hidden></p>
       <button id="find-account-carts" type="button" hidden>Find an account cart</button>
       <section id="cart-recovery" aria-labelledby="cart-recovery-title" hidden>
         <h2 id="cart-recovery-title">Open account carts</h2>
