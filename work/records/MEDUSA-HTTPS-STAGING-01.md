@@ -995,3 +995,21 @@ The connected Supabase accounts showed no dedicated Rifare project. The
 ElevenID deployment remains with its assigned operator. Verification
 against the selected Rifare database and through Cloudflare Access remains
 open.
+
+### Docker Compose staging rehearsal
+
+The Docker Desktop Compose project applied migrations to disposable TLS
+PostgreSQL with the dedicated migration role. The runtime opened TLS
+sessions under its own role. Medusa and Nginx became healthy with no
+published host ports. Nginx answered health, readiness and the Admin shell,
+and anonymous Admin catalog access returned 401. Recreating both containers
+moved the proxy into the new application's network namespace. Catalog and
+private upload markers persisted in their separate mounts.
+
+Independent review covered startup dependencies, namespace and mount
+isolation, and access to the tunnel token file. The optional tunnel profile
+passed Compose configuration validation and stayed inactive throughout the
+rehearsal. The pinned connector recognizes the token file option. The
+disposable project, network, temporary database and files were retired.
+The deployment operator still needs the assigned staging database and
+Cloudflare Access route to run hosted acceptance.
