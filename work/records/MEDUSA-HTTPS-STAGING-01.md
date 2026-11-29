@@ -307,6 +307,24 @@ This was a single-operator local rehearsal with a populated cache. Receiving
 operator acceptance, on-host installation and rights for the chosen release
 remain open.
 
+#### First Admin invitation
+
+At `ea7798a`, the standalone Linux amd64 build passed all 165 development
+checks. A disposable PostgreSQL 16.14 database started without operators.
+The native Medusa CLI used the separate runtime database role to generate
+an invitation. Chromium accepted it through Nginx HTTPS, and a fresh
+browser context signed in as the first operator. Anonymous catalog access
+returned 401, the authenticated Admin catalog read returned 200, and the
+session cookie was Secure and HttpOnly.
+
+The CLI printed the synthetic token to the private rehearsal runner. The
+application's info-level logs and Nginx's path-only access logs contained
+no fixture invitation token or password. The first browser attempt used a
+separate HTTP client that could not resolve the fixture hostname. Using
+Chromium for the requests resolved it. All four disposable containers and
+temporary outputs were retired. Hosted ingress and certificate acceptance
+remain open.
+
 ### Storefront items subtotal
 
 The basket now uses Medusa's native items subtotal in both guest and account
