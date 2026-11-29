@@ -59,6 +59,10 @@ Use the [HTTPS staging instructions](DEVELOPMENT.md#https-staging-candidate)
 for proxy and host requirements. Multi-instance cache and locking remain
 unqualified.
 
+The [local staging-profile rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#https-customer-sign-in-rehearsal)
+verified the HTTPS shop callback, native account setup and repeat sign-in
+through Nginx with a synthetic HTTPS issuer.
+
 `POST /auth/customer/external-oidc` requires the exact configured Origin and an
 empty body. It returns the authorization location and a browser binding cookie.
 The native API callback returns a Medusa JWT as JSON. The optional shop

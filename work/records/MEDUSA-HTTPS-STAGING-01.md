@@ -535,3 +535,25 @@ All three fixture containers and temporary mounts were retired. The primary
 checkout was the sole writer with zero linked worktrees. The synthetic callback
 test exercised local rejection. The assigned ingress, public certificate, valid
 OIDC callback and surrounding logs still require hosted qualification.
+
+### HTTPS customer sign-in rehearsal
+
+The standalone `b235b25` candidate passed 30 checks on Linux amd64 with
+Nginx, PostgreSQL 16.14 and a local HTTPS OIDC issuer. The application ran with
+`NODE_ENV=production` and `staging-medusa`. The scripted client followed the
+authorization and callback redirects and handled cookies using the fixture
+certificate. The issuer verified the exact callback, confidential-client
+exchange and PKCE. The app used its discovery and signing keys to verify the
+returned ID token.
+
+The first shop sign-in yielded a Secure host-only shop cookie and the
+`setup_required` state. The native account setup returned `reauthenticate`.
+Signing in again reached `signed_in` using the same provider identity. The
+customer credential was refused by Admin and Store checkout returned the 503
+hold. The codes and states from both successful callbacks were absent from
+both proxy and application logs.
+
+The three containers, temporary mounts and TLS issuer were retired. One primary
+checkout and zero linked worktrees were registered. The assigned HTTPS origin,
+real provider consent and callback registration, and connected delegated-use
+approval remain open.
