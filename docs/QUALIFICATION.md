@@ -171,6 +171,25 @@ The installed runtime also contained `@medusajs/rbac`,
 `@medusajs/framework/dist/http/middlewares/authorize.js`. These paths
 correspond to source listed in Medusa's version-pinned Enterprise
 Materials notice, which expressly includes compiled and bundled copies.
+
+The exact `abec6d5` Linux amd64 staging build retained both packages and
+nine named compiled Medusa files from the notice. Those files included
+the RBAC and OIDC module entries, framework authorization middleware
+and helpers, RBAC migration scripts, and the Admin SDK role and policy
+modules. The bundled Admin also contained eight emitted chunks with
+rendered code from the dashboard's role and policy modules. An audit-only
+bundle observer reported those inputs, and SHA-256 matched across all
+444 Admin output files between the ordinary and observed builds. Both
+builds used the disabled RBAC settings. The initial inventory expected
+nine matching Admin chunks and stopped after finding eight. The rerun
+retained the actual count. Both disposable builds were retired.
+
+The four Admin manifests with missing license fields also lacked a
+top-level license or notice file in this tested install. Exact paths and
+digests are retained in local evidence for the release owner. The
+[Medusa 2.23.0 root LICENSE](https://raw.githubusercontent.com/medusajs/medusa/v2.23.0/LICENSE)
+and Enterprise notice describe the source and compiled material scope.
+
 Before approving deployment or distribution, the release owner must
 verify the applicable rights for the exact backend and Admin output, or
 qualify a supported build whose included material is covered by its
