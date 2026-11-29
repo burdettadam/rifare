@@ -160,6 +160,12 @@ execution fixtures. Build and install on the target OS and architecture so
 npm selects its native dependencies. The [Linux rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#linux-standalone-rehearsal)
 verified a clean build and standalone install on Linux amd64.
 
+Use separate PostgreSQL credentials for migrations and the running service.
+In the [database role rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#separate-postgresql-migration-and-runtime-roles),
+the non-superuser database owner ran migrations. The runtime login had
+connection, schema usage and application data privileges. It could neither
+assume the owner role nor change the schema or migration history.
+
 At the selected host, verify the listener is private, the proxy serves the
 configured origin with a valid certificate, and secrets and authentication
 callback parameters stay out of proxy logs. Verify health, authenticated Admin,

@@ -447,3 +447,26 @@ The rerun verified both containers had been removed. Windows free space was
 42.14 GB before and 42.06 GB after the run. The rehearsal makes no host space
 reclamation claim. Hosted TLS, the registered customer callback, the managed
 signer, connected provider qualification and production durability remain open.
+
+### Separate PostgreSQL migration and runtime roles
+
+The exact `ec3f65a` revision built and installed on Linux amd64 with Node
+24.14.1, npm 11.11.0 and PostgreSQL 16.14. A dedicated database owner ran
+the standalone migrations. PostgreSQL confirmed that the owner and the separate
+runtime role had no superuser, database creation, role creation, replication or
+row-security bypass privileges. The journal table was owned by the migrator.
+
+The runtime login received connection and schema usage, ordinary DML on the
+migrator-owned application tables and application sequence usage. The migration
+ledgers and their sequences were excluded. PostgreSQL returned insufficient
+privilege for schema creation, journal alteration, assuming the migration role
+and writing migration history. The app process received only the runtime
+database credentials. It bootstrapped a disposable operator, then passed the
+14 loopback HTTPS checks, including Admin sign-in, native API key creation and
+the four commerce holds.
+
+Both disposable containers and their temporary mounts were retired. Host free
+space measured 42.06 GB before and 42.06 GB after the run. No ports were published.
+The Rifare primary checkout was the sole writer with zero linked worktrees.
+On-host grants, connected identity and delegated approval, and the separate
+effect-worker role still require their own qualification.
