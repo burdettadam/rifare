@@ -32,3 +32,8 @@ worker owns customer callback registration and must identify the delegated-use
 HTTPS endpoint and enrolled Rifare caller for connected qualification.
 Live payment-provider acceptance and independently operated merchant transfer
 remain release gates.
+
+The standalone dependency inventory found a TypeScript peer mismatch and
+files covered by Medusa's Enterprise Materials notice. The release owner
+must resolve the applicable rights for the chosen build before deploying
+or distributing it. See the [standalone runtime review](../../docs/QUALIFICATION.md#standalone-runtime-dependency-review).

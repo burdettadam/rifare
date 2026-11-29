@@ -46,3 +46,32 @@ endpoint/enrolled caller, customer journey, deployment isolation/durability,
 privacy/restore, dependency/license obligations and receiving-operator transfer.
 Preserve actual review/authorization gates; no routine edit requires rehashing
 all installed vendor files or repeating every fault/restore campaign.
+
+## Standalone runtime dependency review
+
+At `12f2488`, the retained Windows standalone build from `1af53ea` had
+943 entries in npm's installed-package inventory. Each installed manifest
+existed and matched the version at its path in the committed lockfile.
+`npm ls --omit=dev --all` exited with `ELSPROBLEMS` because
+`@medusajs/ui` pulls `cva@1.0.0-beta.12`, whose optional TypeScript peer
+requires 6.0 or later, while the runtime tree contains 5.9.3. The local
+build and staging smoke passed with that dependency tree. Review support
+for the selected dependency versions on the deployment platform.
+
+Five installed manifests lacked a declared license field. One of those,
+`connect-dynamodb`, included `LICENSE.txt`. The four Medusa Admin
+packages with missing fields were `admin-bundler`, `admin-sdk`,
+`admin-shared`, and `admin-vite-plugin`.
+
+The installed runtime also contained `@medusajs/rbac`,
+`@medusajs/auth-oidc`, and the compiled
+`@medusajs/medusa/dist/modules/rbac.js` and
+`@medusajs/framework/dist/http/middlewares/authorize.js`. These paths
+correspond to source listed in Medusa's version-pinned Enterprise
+Materials notice, which expressly includes compiled and bundled copies.
+Before approving deployment or distribution, the release owner must
+verify the applicable rights for the exact backend and Admin output, or
+qualify a supported build whose included material is covered by its
+license terms. The local inventory does not establish entitlement,
+full bundle attribution, or vulnerability clearance.
+[Medusa 2.23.0 Enterprise Materials notice](https://raw.githubusercontent.com/medusajs/medusa/v2.23.0/ENTERPRISE-LICENSE.md)
