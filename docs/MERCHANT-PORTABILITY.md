@@ -135,8 +135,9 @@ cannot be injected through an incoming package.
 Existing diagnostic restore activation can permit local diagnostic work after
 its reconciliation checks. It still denies secret/model egress and replay of old
 operations. This transfer API offers no live activation operation. Migration
-ownership and cutover controls are documented in the operator runbook; neither
-an import receipt nor an ownership transfer supplies production qualification.
+ownership and cutover controls are documented in the
+[historical operator runbook](https://github.com/burdettadam/rifare/blob/9b2fbec0e2d831e0b5e26254d01df5c844327b69/docs/OPERATOR-RUNBOOKS.md).
+Production qualification also requires on-host acceptance.
 
 ## Focused evidence and limits
 
