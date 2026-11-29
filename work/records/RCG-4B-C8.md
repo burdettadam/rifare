@@ -240,3 +240,14 @@ one primary and zero linked. After preserving this receipt and reviews, retire
 the owned temporary runtime and generated backend output; retain source cache,
 branch refs and evidence. Record actual retirement and host-space observations
 in this PR/evidence without creating an outbound Git handoff.
+
+## Upstream signature example
+
+At `e6549ed`, the separately held Protocol fixture matched the pinned SHA-256
+and Git blob. All three ES256, EdDSA and tampering cases passed with source
+imports and with the same assertions against the compiled Medusa adapters.
+The compiled JOSE verifier SHA-256 was
+`8784a919a6f6489d75cfe9e9724ee4ab226aedf228436641254a30d83469771a`.
+The Protocol example has fixed historical timestamps. It qualifies signature
+compatibility at the pinned bytes. Native binding and connected trust remain
+separate checks. The fixture and compiled-test runner stay in ignored evidence.
