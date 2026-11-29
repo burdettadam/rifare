@@ -1,7 +1,7 @@
 import { authenticate } from "@medusajs/framework/http";
 import type { MiddlewareRoute, MedusaRequestHandler, AuthenticatedMedusaRequest } from "@medusajs/framework/http";
 import { externalIdentityConfig } from "../config/local-commerce";
-import { browserBinding, loginPath, newBrowserBinding } from "../modules/external-identity/browser";
+import { browserBinding, issueBrowserBinding, loginPath } from "../modules/external-identity/browser";
 
 export function identityMiddlewares(): MiddlewareRoute[] {
   const config = externalIdentityConfig(process.env, new URL(process.env.RIFARE_WEB_ORIGIN ?? "http://127.0.0.1:9000").origin);
@@ -22,9 +22,10 @@ export function identityMiddlewares(): MiddlewareRoute[] {
         Object.keys(body).some((name) => names.includes(name))) return deny();
     if (!callback) {
       if (names.length || Object.keys(body).length) return deny();
-      if (!await browserBinding(req.headers.cookie)) {
-        const binding = await newBrowserBinding(new URL(config.webOrigin).protocol === "https:");
-        res.appendHeader("Set-Cookie", binding.responseCookie);
+      const browser = await browserBinding(req.headers.cookie);
+      const binding = await issueBrowserBinding(new URL(config.webOrigin).protocol === "https:", browser);
+      res.appendHeader("Set-Cookie", binding.responseCookie);
+      if (!browser) {
         // The new server-generated binding is visible to the provider in this request.
         req.headers.cookie = binding.requestCookie;
       }

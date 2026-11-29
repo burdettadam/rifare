@@ -137,12 +137,10 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal(start.status, 200, `begin: ${JSON.stringify(start.value)}; ${serverLog}`);
     assert.ok(start.value.location);
     const responseCookie = start.headers.get("set-cookie");
-    const browser = responseCookie?.split(";", 1)[0] ?? cookie!;
-    assert.ok(browser);
-    if (responseCookie) {
-      assert.match(responseCookie, /HttpOnly/); assert.match(responseCookie, /SameSite=Lax/);
-      assert.match(responseCookie, /Max-Age=300/); assert.doesNotMatch(responseCookie, /Domain=/);
-    }
+    assert.ok(responseCookie);
+    const browser = responseCookie.split(";", 1)[0];
+    assert.match(responseCookie, /HttpOnly/); assert.match(responseCookie, /SameSite=Lax/);
+    assert.match(responseCookie, /Max-Age=300/); assert.doesNotMatch(responseCookie, /Domain=/);
     const authorized = await fetch(start.value.location, { redirect: "manual", signal: AbortSignal.timeout(10000) });
     assert.equal(authorized.status, 302);
     return { cookie: browser, url: authorized.headers.get("location")!, location: start.value.location };
@@ -167,6 +165,8 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     checks.push("login-requires-post-origin-and-fixed-callback");
 
     const pending = await begin();
+    const renewed = await begin({}, pending.cookie);
+    assert.equal(renewed.cookie, pending.cookie);
     const beforeWrongBrowser = exchanges;
     const wrongBrowser = `rifare_oidc_browser=${randomBytes(32).toString("base64url")}`;
     const wrong = await request(pending.url, { cookie: wrongBrowser });
@@ -203,6 +203,8 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     });
     assert.equal((await request(pending.url, { cookie: pending.cookie })).status, 401);
     checks.push("completed-state-is-single-use");
+    assert.equal((await request(renewed.url, { cookie: renewed.cookie })).status, 200);
+    checks.push("same-browser-renewal-keeps-both-pending-flows-valid");
 
     const concurrent = await begin();
     const beforeConcurrent = exchanges;

@@ -53,10 +53,11 @@ RIFARE_OIDC_CALLBACK_URL=http://127.0.0.1:9000/auth/customer/external-oidc/callb
 
 Select the actual asymmetric algorithm for the project's signing key. Callback
 must exactly equal `RIFARE_WEB_ORIGIN` plus `/auth/customer/external-oidc/callback`.
-The current application supports only loopback HTTP development, including its
-host-only HttpOnly SameSite=Lax binding cookie. HTTPS hosting, secure cookies,
-multi-instance cache/locking, proxy trust and production operation need a separately
-qualified profile; none is enabled by setting these variables.
+The local profile uses loopback HTTP. The staging profile requires an HTTPS
+origin and adds Secure to the host-only HttpOnly SameSite=Lax binding cookie.
+Use the [HTTPS staging instructions](DEVELOPMENT.md#https-staging-candidate)
+for proxy and host requirements. Multi-instance cache and locking remain
+unqualified.
 
 `POST /auth/customer/external-oidc` requires the exact configured Origin and an
 empty body. It returns the authorization location and a browser binding cookie.
@@ -75,10 +76,9 @@ binding. Native cache consumption is serialized through Medusa's Locking module.
 The state key includes the browser digest, so a different browser cannot consume
 the real browser's state. This memory-cache/lock profile supports one process;
 restart invalidates pending logins. PostgreSQL retains completed identity/customer
-associations. No durable or distributed pending-login claim is made. Reusing an
-existing binding cookie does not refresh its expiry: a later attempt may lose its
-cookie before its new state reaches 300 seconds and must restart sign-in. This
-fails closed and remains a browser-usability item for hosted qualification.
+associations. Each valid start renews the binding cookie for 300 seconds.
+Renewal retains the same browser binding so older pending states keep their
+original expiry and remain usable from that browser.
 
 ## Credential lifetime and permissions
 
