@@ -646,3 +646,28 @@ remain recorded. The separate unmodified build qualification is in the
 The diagnostic code was private and the disposable containers, databases,
 and build mounts were retired. Rifare had one primary checkout and zero
 linked worktrees. Verify time behavior again on the assigned staging host.
+
+### Unprivileged read-only runtime
+
+The exact `83ed027` standalone build ran behind Nginx on Linux amd64 with
+PostgreSQL 16.14. The serving container used UID and GID 1000, no effective
+Linux capabilities, and no privilege escalation. Its root filesystem and
+compiled application volume were read-only. A write to the application
+volume was refused. The runtime could write temporary files and received
+neither the source build inputs, proxy private key, nor migration
+credentials.
+
+The initial run failed because Medusa's CLI tried to initialize its package
+manager configuration under the read-only home directory. Setting
+`XDG_CONFIG_HOME` to a private mode-0700 directory on the writable temporary
+mount resolved startup. The successful run passed 18 HTTPS checks covering
+readiness, Admin sign-in and session, a catalog tag write and read, and the
+checkout, payment, refund, and cancellation holds. The separate runtime
+database role was refused schema creation, journal alteration, assuming the
+migration role, and editing migration history.
+
+Both runs retired all four containers, the memory-backed artifact volume,
+and temporary mounts. The primary Rifare checkout was the sole writer with
+zero linked worktrees. This verifies the local isolation configuration.
+The deployment operator still needs to apply and check it on the assigned
+host.
