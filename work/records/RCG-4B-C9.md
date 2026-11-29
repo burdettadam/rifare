@@ -367,3 +367,22 @@ historical recovery checks. The standalone build and 164 development tests
 passed. Independent review identified and cleared the returned-buffer cleanup
 finding. The synthetic mount and disposable database were retired.
 The Rifare primary checkout was the sole writer, with zero linked worktrees.
+
+### Shopper recovery of a claimed decision
+
+The shop approval check can recover a claimed FINALIZE after a lost response.
+With a configured receipt verifier, the same check can retrieve and verify a
+missing signed approval receipt. Retained receipts are rechecked locally. The
+shop returns only the original command ID and status. Payment and order
+execution still require separate native authority.
+
+At `1b96d2f`, the standalone build, 164 development tests, 16 compiled
+continuation groups, and 15 compiled request-retention groups passed. The
+synthetic mTLS peer dropped the first FINALIZE acknowledgement. The shop
+recovered by the retained UUID with one FINALIZE dispatch. An unverified
+receipt resolver made no request. The concrete verifier retrieved the original
+signed receipt and the next shop check re-verified it without provider I/O.
+Both independent source reviews cleared the change. The initial attempts used
+the wrong Windows OpenSSL executable. Re-running with the Git OpenSSL executable
+passed. All four fixture databases and their processes were retired. The primary
+checkout was the sole writer, with zero linked worktrees.
