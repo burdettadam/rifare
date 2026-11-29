@@ -219,3 +219,24 @@ enrolled Rifare caller and supported grant mapping. With those inputs,
 Rifare can register the resolver and qualify the connected approval flow
 on the assigned staging host. Customer approval completion, protected
 commerce effects and release acceptance remain open.
+
+### Shopper controls
+
+The account cart shows approval controls when the server registers an authority
+resolver. An uncertain submission can be retried with the same reviewed command
+while that preview is still in the page. A reload retains only the original ID
+and offers recovery for that cart. If the first request never reached admission,
+reload leaves recovery unavailable. The browser keeps the preview proof in memory.
+
+The standalone build, 164 development tests and 49 compiled HTTP checks passed.
+The 375-pixel Chrome run used compiled Medusa and disposable PostgreSQL for the
+cart and review. It confirmed the disabled default and exercised an enabled UI
+with simulated approval replies. It covered an initial 409, lost response,
+same-ID retry, reload, temporary recovery failure and recovery after a cart
+change. The original browser fixture waited for the pre-shipping subtotal after
+reload and timed out. Waiting for the actual cart line resolved the fixture
+failure. The disposable database and browser were retired.
+
+Independent authority and regression review cleared the scoped controls.
+The primary Rifare checkout served as the sole writer with no linked worktrees.
+The existing compatible runtime dependency cache was reused.

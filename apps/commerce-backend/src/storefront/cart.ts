@@ -16,6 +16,26 @@ export const shopCartScript = `
     let recoveryBusy = false;
     let deliveryRead = 0;
     let checkoutExpectation;
+    const approvalEnabled = accountCart && document.body.dataset.cartApproval === "true";
+    const requestApproval = document.querySelector("#request-cart-approval");
+    const recoverApproval = document.querySelector("#recover-cart-approval");
+    const approvalStatus = document.querySelector("#cart-approval-status");
+    const approvalPath = "/shop/account/cart/approval";
+    const approvalId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+    function approvalStorageKey(id) {
+      return "rifare-checkout-approval:" + cartStorageScope + ":" + id;
+    }
+
+    function pendingApproval(id) {
+      const commandId = sessionStorage.getItem(approvalStorageKey(id));
+      return commandId && approvalId.test(commandId) ? commandId : undefined;
+    }
+
+    function approvalMessage(text) {
+      approvalStatus.hidden = !text;
+      approvalStatus.textContent = text;
+    }
 
     function updateCartLink() {
       if (!cartEnabled) return;
@@ -137,6 +157,9 @@ export const shopCartScript = `
       review.onclick = () => cartAction(() => reviewCart(cart.id));
       checkout.hidden = review.hidden;
       checkout.onclick = () => cartAction(() => reviewCheckout(cart.id));
+      recoverApproval.hidden = !approvalEnabled || !cart || !pendingApproval(cart.id);
+      recoverApproval.onclick = () => cartAction(() => contactApproval(cart.id, true));
+      approvalMessage(recoverApproval.hidden ? "" : "Check the existing approval request for this cart.");
       lines.replaceChildren(...items.map((item) => {
         const line = document.createElement("li");
         const description = document.createElement("span");
@@ -168,6 +191,7 @@ export const shopCartScript = `
 
     function clearCheckoutPreview() {
       checkoutExpectation = undefined;
+      requestApproval.hidden = true;
       const message = document.querySelector("#checkout-preview-status");
       message.hidden = true;
       message.textContent = "";
@@ -176,6 +200,7 @@ export const shopCartScript = `
     async function reviewCheckout(id) {
       const message = document.querySelector("#checkout-preview-status");
       const read = deliveryRead;
+      requestApproval.hidden = true;
       message.hidden = false;
       message.textContent = "Preparing checkout review…";
       try {
@@ -194,8 +219,55 @@ export const shopCartScript = `
         if (read !== deliveryRead) return;
         checkoutExpectation = { command_id, expires_at, preview_proof };
         message.textContent = "Total for approval " + amount + " " + currency.toUpperCase() + ". Checkout requires approval.";
+        requestApproval.hidden = !approvalEnabled || Boolean(pendingApproval(id));
+        requestApproval.onclick = () => cartAction(() => contactApproval(id, false));
       } catch {
-        if (read === deliveryRead) message.textContent = "Checkout review could not load. Try again.";
+        if (read !== deliveryRead) return;
+        checkoutExpectation = undefined;
+        message.textContent = "Checkout review could not load. Try again.";
+      }
+    }
+
+    async function contactApproval(id, recovering) {
+      if (!approvalEnabled) return;
+      const previous = pendingApproval(id);
+      const preview = checkoutExpectation;
+      if (!recovering && (!preview || preview.expires_at <= Date.now())) {
+        clearCheckoutPreview();
+        approvalMessage(previous ? "Check the existing request for this cart." : "Review checkout again before requesting approval.");
+        return;
+      }
+      const commandId = recovering ? previous : preview.command_id;
+      if (!commandId || !approvalId.test(commandId) || (previous && commandId !== previous)) return;
+      const read = deliveryRead;
+      sessionStorage.setItem(approvalStorageKey(id), commandId);
+      requestApproval.hidden = true;
+      recoverApproval.hidden = false;
+      approvalMessage(recovering ? "Checking approval request…" : "Requesting approval…");
+      try {
+        const response = await fetch(approvalPath + (recovering ? "/recover" : ""), {
+          method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+          body: JSON.stringify(recovering ? { command_id: commandId } : { cart_id: id, ...preview }),
+        });
+        if (response.status === 409 && !recovering && !previous) {
+          sessionStorage.removeItem(approvalStorageKey(id));
+          if (read !== deliveryRead) return;
+          clearCheckoutPreview();
+          recoverApproval.hidden = true;
+          approvalMessage("The checkout review changed or expired. Review checkout again.");
+          return;
+        }
+        if (response.status !== 202) throw new Error();
+        const result = await response.json();
+        if (result.command_id !== commandId || !["awaiting_approval", "recovery_required"].includes(result.state)) throw new Error();
+        if (read !== deliveryRead) return;
+        clearCheckoutPreview();
+        approvalMessage(result.state === "awaiting_approval" ? "Approval request is ready. Checkout is awaiting approval." :
+          "The request could not be confirmed. Check the existing request for this cart.");
+      } catch {
+        if (read !== deliveryRead) return;
+        requestApproval.hidden = recovering || checkoutExpectation !== preview || preview.expires_at <= Date.now();
+        approvalMessage("The request could not be confirmed. Check the existing request for this cart.");
       }
     }
 

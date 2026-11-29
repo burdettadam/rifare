@@ -3,9 +3,10 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { catalogPage } from "../../storefront/catalog";
 import { shopSignInEnabled } from "../../storefront/identity";
 import { shopCartConfig } from "../../storefront/account-cart";
+import { shopCheckoutAuthority } from "../../storefront/checkout-approval";
 import { cartContextConfig } from "../../config/local-commerce";
 
-export function GET(_req: MedusaRequest, res: MedusaResponse) {
+export function GET(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store");
   const key = process.env.RIFARE_CATALOG_PUBLISHABLE_KEY;
   if (!key || !/^pk_[a-f0-9]{64}$/.test(key)) {
@@ -19,5 +20,7 @@ export function GET(_req: MedusaRequest, res: MedusaResponse) {
   ].join("; "));
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.type("html").send(catalogPage(key, nonce, shopCartConfig(), shopSignInEnabled(), Boolean(cartContextConfig(process.env))));
+  const review = Boolean(cartContextConfig(process.env));
+  const approval = review && typeof req.scope.resolve(shopCheckoutAuthority, { allowUnregistered: true }) === "function";
+  res.type("html").send(catalogPage(key, nonce, shopCartConfig(), shopSignInEnabled(), review, approval));
 }

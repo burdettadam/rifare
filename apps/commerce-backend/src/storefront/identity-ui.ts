@@ -103,6 +103,8 @@ export const shopIdentityScript = `
         claimGuestCart.hidden = true;
         signOut.disabled = true;
         clearDelivery();
+        recoverApproval.hidden = true;
+        approvalMessage("");
         try {
           const response = await fetch("/shop/account", { method: "POST", redirect: "error" });
           if (!response.ok) throw new Error();
