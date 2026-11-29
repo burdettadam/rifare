@@ -278,8 +278,12 @@ export const shopCartScript = `
         approvalMessage(approvalMessages[result.state]);
       } catch {
         if (read !== deliveryRead) return;
-        requestApproval.hidden = recovering || checkoutExpectation !== preview || preview.expires_at <= Date.now();
-        approvalMessage("The request could not be confirmed. Check the existing request for this cart.");
+        const canRetry = checkoutExpectation === preview && preview?.command_id === commandId &&
+          preview.expires_at > Date.now();
+        requestApproval.hidden = !canRetry;
+        approvalMessage(recovering && canRetry
+          ? "The request could not be confirmed. You can retry the same request while this review is current."
+          : "The request could not be confirmed. Check the existing request for this cart.");
       }
     }
 
