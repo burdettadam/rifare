@@ -60,6 +60,7 @@ export function catalogPage(
       <span id="account-state" role="status"></span>
       <button id="sign-in" type="button" hidden>Sign in</button>
       <button id="create-account" type="button" hidden>Create account</button>
+      <button id="claim-guest-cart" type="button" hidden>Keep guest cart</button>
       <button id="sign-out" type="button" hidden>Sign out</button>
     </div>
   </header>

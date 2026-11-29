@@ -5,8 +5,10 @@ export const shopCartScript = `
     const cartLink = document.querySelector("#cart-link");
     const accountCartLink = document.querySelector("#account-cart-link");
     const cartEnabled = Boolean(cartRegion && cartChannel);
-    const cartStorageKey = (accountCart ? "rifare-account-cart:" : "rifare-cart:") +
-      key + ":" + cartRegion + ":" + cartChannel;
+    const cartStorageScope = key + ":" + cartRegion + ":" + cartChannel;
+    const guestCartStorageKey = "rifare-cart:" + cartStorageScope;
+    const accountCartStorageKey = "rifare-account-cart:" + cartStorageScope;
+    const cartStorageKey = accountCart ? accountCartStorageKey : guestCartStorageKey;
     const cartFields = new URLSearchParams({
       fields: "id,region_id,sales_channel_id,completed_at,currency_code,subtotal,items.id,items.title,items.variant_title,items.quantity",
     });
@@ -36,7 +38,7 @@ export const shopCartScript = `
       const response = accountCart
         ? await fetch("/shop/account/cart?" + new URLSearchParams({ id }), { redirect: "error" })
         : await storeRequest("/store/carts/" + id, cartFields);
-      if (response.status === 404) return;
+      if (response.status === 404 || (!accountCart && response.status === 403)) return;
       if (!response.ok) throw new Error();
       const { cart } = await response.json();
       return usableCart(cart, id) ? cart : undefined;
@@ -47,6 +49,14 @@ export const shopCartScript = `
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify(input), redirect: "error",
       });
+    }
+
+    async function browserGuestCart() {
+      const response = await fetch("/shop/guest/cart", { redirect: "error" });
+      if (response.status === 404) return;
+      if (!response.ok) throw new Error();
+      const { cart } = await response.json();
+      return usableCart(cart) ? cart : undefined;
     }
 
     function cartButton(label, name, action) {
@@ -87,6 +97,7 @@ export const shopCartScript = `
           sessionStorage.removeItem(cartStorageKey);
           id = undefined;
         }
+        if (!id && !accountCart) id = (await browserGuestCart())?.id;
         const item = { variant_id: variantId, quantity: 1 };
         let response;
         if (accountCart) {
@@ -94,8 +105,9 @@ export const shopCartScript = `
         } else if (id) {
           response = await storeRequest("/store/carts/" + id + "/line-items", cartFields, "POST", item);
         } else {
-          response = await storeRequest("/store/carts", cartFields, "POST", {
-            region_id: cartRegion, sales_channel_id: cartChannel, items: [item],
+          response = await fetch("/shop/guest/cart", {
+            method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ variant_id: variantId }),
           });
         }
         if (!response.ok) throw new Error();
@@ -372,8 +384,10 @@ export const shopCartScript = `
       status.textContent = "Loading cart…";
       try {
         const id = savedCartId();
-        const cart = id ? await readCart(id) : undefined;
+        const localCart = id ? await readCart(id) : undefined;
+        const cart = localCart ?? (!accountCart ? await browserGuestCart() : undefined);
         if (id && !cart) sessionStorage.removeItem(cartStorageKey);
+        if (cart && cart.id !== id) sessionStorage.setItem(cartStorageKey, cart.id);
         renderCart(cart);
         if (accountCart) {
           const find = document.querySelector("#find-account-carts");

@@ -10,9 +10,12 @@ import {
   createApiKeysWorkflow, createProductsWorkflow, createRegionsWorkflow,
   createSalesChannelsWorkflow, createShippingOptionsWorkflow, createShippingProfilesWorkflow, createStockLocationsWorkflow,
   linkSalesChannelsToApiKeyWorkflow, linkSalesChannelsToStockLocationWorkflow,
-  listShippingOptionsForCartWithPricingWorkflow, refreshCartItemsWorkflow, updateCartWorkflow, updateShippingOptionsWorkflow,
+  listShippingOptionsForCartWithPricingWorkflow, refreshCartItemsWorkflow, transferCartCustomerWorkflow, updateCartWorkflow,
+  updateLineItemInCartWorkflow, updateShippingOptionsWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { saveAccountDelivery, saveAccountShipping } from "../storefront/account-cart";
+import { checkCartAccess } from "../cart-context/policy";
+import { runWithStoreCartAccess } from "../cart-context/store-access";
+import { claimShopGuestCart, getShopGuestCart, saveAccountDelivery, saveAccountShipping } from "../storefront/account-cart";
 
 const origin = "http://127.0.0.1:19037";
 const issuer = "http://127.0.0.1:19036/auth/v1";
@@ -501,7 +504,7 @@ export default async function verifyIdentity({ container }: ExecArgs) {
       RIFARE_WEB_ORIGIN: origin, RIFARE_CATALOG_PUBLISHABLE_KEY: keys[0].token,
       RIFARE_SHOP_CART_REGION_ID: shopRegion.id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: shopChannel.id,
     };
-    const callAccountRoute = async (handler: typeof saveAccountDelivery, body: object) => {
+    const callAccountRoute = async (handler: typeof saveAccountDelivery, body: object, cookie = shopCookie) => {
       const previousConfig = Object.entries(faultConfig).map(([name, value]) => {
         const previous = process.env[name];
         process.env[name] = value;
@@ -511,7 +514,7 @@ export default async function verifyIdentity({ container }: ExecArgs) {
       try {
         await handler({
           scope: container, auth_context: decode(shopCookie.slice("rifare_shop=".length)),
-          headers: { origin }, query: {}, body: { cart_id: accountCart.id, ...body },
+          headers: { origin, cookie }, query: {}, body: { cart_id: accountCart.id, ...body },
         } as unknown as AuthenticatedMedusaRequest, {
           setHeader() { return this; },
           status(code: number) { faultStatus = code; return this; },
@@ -733,6 +736,110 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     const ownList = await request(shopCartPath, { cookie: freshSetup });
     assert.deepEqual(ownList.value.carts.map(({ id }: { id: string }) => id), [anotherCustomer.id]);
     checks.push("shop-account-cart-recovery-lists-only-open-owned-carts");
+
+    const guestShopPath = "/shop/guest/cart";
+    const claimPath = shopCartPath + "/claim";
+    const startGuest = (variant_id = shopProduct.variants[0].id, requestOrigin?: string) =>
+      request(guestShopPath, { method: "POST", body: { variant_id }, origin: requestOrigin });
+    assert.equal((await startGuest(undefined, "omit")).status, 403);
+    assert.equal((await startGuest(hiddenProduct.variants[0].id)).status, 403);
+    assert.equal((await request(guestShopPath)).status, 404);
+    const boundGuest = await startGuest();
+    assert.equal(boundGuest.status, 201, JSON.stringify(boundGuest.value));
+    const guestProofHeader = boundGuest.headers.getSetCookie().find((header) => header.startsWith("rifare_guest_cart="));
+    assert.ok(guestProofHeader);
+    assert.match(guestProofHeader, /HttpOnly/i);
+    assert.match(guestProofHeader, /SameSite=Lax/i);
+    const guestProof = guestProofHeader.split(";", 1)[0];
+    const boundId = boundGuest.value.cart.id;
+    assert.equal((await nativeCartService.retrieveCart(boundId)).customer_id, null);
+    const recoveredGuest = await request(guestShopPath, { cookie: guestProof });
+    assert.equal(recoveredGuest.status, 200);
+    assert.equal(recoveredGuest.value.cart.id, boundId);
+    const claim = (cookie: string, requestOrigin?: string, body: unknown = { cart_id: boundId }) =>
+      request(claimPath, { method: "POST", cookie, origin: requestOrigin, body });
+    const accountWithProof = shopCookie + "; " + guestProof;
+    assert.equal((await claim(guestProof)).status, 401);
+    assert.equal((await claim(shopCookie)).status, 404);
+    assert.equal((await claim(accountWithProof, "omit")).status, 403);
+    assert.equal((await claim(accountWithProof, undefined, { cart_id: guestCart.id })).status, 404);
+    assert.equal((await claim(accountWithProof, undefined, { cart_id: boundId, customer_id: customer.id })).status, 403);
+    assert.equal((await claim(shopCookie + "; " + guestProof.replace(boundId, guestCart.id))).status, 404);
+    assert.equal((await claim(accountWithProof + "; " + guestProof)).status, 404);
+    const firstClaimsForCart = await Promise.all([claim(accountWithProof), claim(accountWithProof)]);
+    for (const claimed of firstClaimsForCart) {
+      assert.equal(claimed.status, 200, JSON.stringify(claimed.value));
+      assert.equal(claimed.value.cart.id, boundId);
+      assert.deepEqual(claimed.value.cart.items.map(({ id, quantity }: { id: string; quantity: number }) => [id, quantity]),
+        boundGuest.value.cart.items.map(({ id, quantity }: { id: string; quantity: number }) => [id, quantity]));
+    }
+    assert.equal((await nativeCartService.retrieveCart(boundId)).customer_id, customer.id);
+    assert.equal((await claim(freshSetup + "; " + guestProof)).status, 404);
+    assert.equal((await request(guestShopPath, { cookie: guestProof })).status, 404);
+    assert.equal((await request(`/store/carts/${boundId}`)).status, 403);
+    assert.equal((await request(shopCartPath + "?id=" + boundId, { cookie: shopCookie })).status, 200);
+    assert.equal((await request(shopCartPath + "?id=" + otherCart.id, { cookie: shopCookie })).status, 200);
+    const competingGuest = await startGuest();
+    assert.equal(competingGuest.status, 201);
+    const competingProof = competingGuest.headers.getSetCookie().find((header) => header.startsWith("rifare_guest_cart="))!.split(";", 1)[0];
+    const compete = { cart_id: competingGuest.value.cart.id };
+    const contenders = await Promise.all([claim(shopCookie + "; " + competingProof, undefined, compete),
+      claim(freshSetup + "; " + competingProof, undefined, compete)]);
+    assert.deepEqual(contenders.map(({ status }) => status).sort(), [200, 404]);
+    assert.equal((await nativeCartService.retrieveCart(competingGuest.value.cart.id)).customer_id,
+      contenders[0].status === 200 ? customer.id : created[0].id);
+    checks.push("browser-bound-guest-cart-claim-preserves-native-cart-and-replays-only-for-owner");
+
+    const queuedGuest = await startGuest();
+    assert.equal(queuedGuest.status, 201);
+    const queuedId = queuedGuest.value.cart.id;
+    const queuedItem = queuedGuest.value.cart.items[0];
+    const queuedProof = queuedGuest.headers.getSetCookie().find((header) => header.startsWith("rifare_guest_cart="))!.split(";", 1)[0];
+    let markTransferEntered!: () => void;
+    let allowTransfer!: () => void;
+    const transferEntered = new Promise<void>((resolve) => { markTransferEntered = resolve; });
+    const transferCanProceed = new Promise<void>((resolve) => { allowTransfer = resolve; });
+    transferCartCustomerWorkflow.hooks.validate(async ({ input }) => {
+      if (input.id === queuedId) {
+        markTransferEntered();
+        await transferCanProceed;
+      }
+    });
+    const pendingTransfer = callAccountRoute(claimShopGuestCart, { cart_id: queuedId }, shopCookie + "; " + queuedProof);
+    const guestRequest = { scope: container } as AuthenticatedMedusaRequest;
+    let pendingGuestWrite;
+    let pendingGuestRead;
+    try {
+      const entered = await Promise.race([transferEntered.then(() => true), pendingTransfer.then(() => false)]);
+      assert.equal(entered, true);
+      await checkCartAccess(guestRequest, queuedId);
+      let editSettled = false;
+      pendingGuestWrite = runWithStoreCartAccess(guestRequest, queuedId, () => updateLineItemInCartWorkflow(container).run({
+        input: { cart_id: queuedId, item_id: queuedItem.id, update: { quantity: 0 } }, throwOnError: false,
+      })).then(({ errors }) => { editSettled = true; return errors[0]?.error?.message; });
+      let readSettled = false;
+      let guestStatus = 200;
+      pendingGuestRead = getShopGuestCart({
+        scope: container, headers: { cookie: queuedProof }, query: {},
+      } as unknown as AuthenticatedMedusaRequest, {
+        setHeader() { return this; },
+        status(code: number) { guestStatus = code; return this; },
+        json() { return this; },
+      } as unknown as MedusaResponse).then(() => { readSettled = true; return guestStatus; });
+      await delay(100);
+      assert.equal(editSettled, false);
+      assert.equal(readSettled, false);
+    } finally {
+      allowTransfer();
+    }
+    assert.equal(await pendingTransfer, 200);
+    assert.equal(await pendingGuestWrite, "Cart context unavailable");
+    assert.equal(await pendingGuestRead, 404);
+    const [keptLine] = await nativeCartService.listLineItems({ cart_id: queuedId });
+    assert.equal(keptLine.id, queuedItem.id);
+    assert.equal(keptLine.quantity, queuedItem.quantity);
+    checks.push("guest-handoff-refuses-native-guest-edits-and-reads-queued-behind-transfer");
+
     const priorAccountMetadata = (await auth.retrieveAuthIdentity(customerClaims.auth_identity_id)).app_metadata;
     try {
       await auth.updateAuthIdentities({ id: customerClaims.auth_identity_id, app_metadata: { customer_id: null } });

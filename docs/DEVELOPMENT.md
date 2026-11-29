@@ -97,8 +97,15 @@ guest cart. The two views keep separate native cart identifiers. Product
 availability and prices come from Medusa in the configured region and channel.
 Use **Find an account cart** to select an open cart after a lost creation
 response or from a fresh tab. Selection reads the existing cart, and account
-cart writes require a current sign-in. Guest-cart transfer and checkout remain
-held.
+cart writes require a current sign-in.
+
+After signing in, choose **Keep guest cart** to move the current browser's
+guest cart into the account. The move keeps the Medusa cart and its line
+quantities, recalculates customer pricing, and leaves any other account
+carts available. If the move response is lost, open **Account cart** and
+find the cart there. This action is available for carts created by the shop
+with the browser proof cookie. Older guest carts can still be edited in their
+original tab. Checkout remains held.
 
 When `RIFARE_MERCHANT_NAMESPACE` and `RIFARE_NATIVE_STORE_ID` are configured,
 **Review totals** shows a timestamped observation of the account cart's
