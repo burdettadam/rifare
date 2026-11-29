@@ -25,16 +25,16 @@ export default defineMiddlewares({
         message: "This operation is unavailable while the identity and approval integration is being completed.",
       });
     }],
-  })), {
-    matcher: "/admin/payments/:id/refund", methods: ["POST"],
+  })), ...["/admin/payments/:id/refund", "/admin/orders/:id/cancel"].map((matcher): MiddlewareRoute => ({
+    matcher, methods: ["POST"],
     middlewares: [(_req, res) => {
       // The native workflow can dispatch a refund before order bookkeeping fails.
       res.status(503).json({
         type: "not_allowed", code: "RIFARE_REFUND_RECONCILIATION_UNQUALIFIED",
-        message: "Refunds are unavailable while payment reconciliation is being qualified.",
+        message: "Refunds and order cancellations are unavailable while payment reconciliation is being qualified.",
       });
     }],
-  }, { matcher: "/shop/account", methods: ["GET"], middlewares: [shopAccountAuth] },
+  })), { matcher: "/shop/account", methods: ["GET"], middlewares: [shopAccountAuth] },
   { matcher: "/shop/account/setup", methods: ["POST"], middlewares: [shopAccountAuth] },
   { matcher: "/shop/account/cart", methods: ["GET", "POST"], middlewares: [shopAccountAuth] },
   { matcher: "/shop/account/cart/review", methods: ["GET"], middlewares: [shopAccountAuth] },

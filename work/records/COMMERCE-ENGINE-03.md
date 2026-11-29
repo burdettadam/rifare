@@ -317,3 +317,23 @@ Independent authority and regression review cleared the direct route hold.
 The authority review identified captured-payment refunds in native order
 cancellation as a separate path. The release owner still needs to qualify
 that path and reconcile original provider refunds and Medusa bookkeeping.
+
+## Admin cancellation hold
+
+The native cancellation workflow issued a full synthetic refund on the captured
+payment before failing on an active claim. The order stayed pending, with one
+succeeded refund and no added credit. Retrying after clearing the claim canceled
+the order. It kept the same refund and made no second provider call, while the
+positive credit remained missing. The first diagnostic expected Medusa to throw
+an Error instance. Reading the rejection object's message established the exact
+active-claim failure on the next run. Both fixture databases were retired.
+
+Rifare extended the Admin refund hold to the order cancellation POST. At
+`84db6b0`, the standalone staging-profile build, 164 development tests and 50
+compiled native PostgreSQL groups passed. An authenticated merchant received 503
+for cancellation of an open captured order. The order remained readable with
+unchanged status, zero refunds and unchanged reservation quantity. The native
+uncaptured-cancellation check still released its original reservation in the
+disposable verifier. Both independent reviews cleared the HTTP change after
+source inspection. The compiled fixture database and listener were retired.
+Rifare had one primary checkout and zero linked worktrees.

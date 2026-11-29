@@ -291,6 +291,20 @@ export default async function verifyCommerce({ container }: ExecArgs) {
       assert.equal(heldRefund.value.code, "RIFARE_REFUND_RECONCILIATION_UNQUALIFIED");
       assert.equal(paymentAfterHold.refunds?.length, 0);
     });
+    const orderPath = `/admin/orders/${order.id}`;
+    const heldCancellation = await request(`${orderPath}/cancel`, "POST", {}, login.value.token);
+    const orderAfterHold = await request(orderPath, "GET", undefined, login.value.token);
+    const paymentAfterCancel = await container.resolve(Modules.PAYMENT).retrievePayment(paymentId, { relations: ["refunds"] });
+    const stockAfterCancel = await level();
+    check("authenticated-admin-order-cancellation-held-before-refund-or-reservation-release", () => {
+      assert.equal(heldCancellation.status, 503);
+      assert.equal(heldCancellation.value.code, "RIFARE_REFUND_RECONCILIATION_UNQUALIFIED");
+      assert.equal(orderAfterHold.status, 200);
+      assert.equal(orderAfterHold.value.order.id, order.id);
+      assert.equal(orderAfterHold.value.order.status, order.status);
+      assert.equal(paymentAfterCancel.refunds?.length, 0);
+      assert.equal(Number(stockAfterCancel.reserved_quantity), Number(reserved.reserved_quantity));
+    });
     await createOrderFulfillmentWorkflow(container).run({ input: { order_id: order.id, location_id: location.id,
       shipping_option_id: shipping.id, items: [{ id: order.items[0].id, quantity: 2 }], no_notification: true } });
     const fulfilled = await level();

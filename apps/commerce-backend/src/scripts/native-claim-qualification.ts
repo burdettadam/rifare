@@ -359,4 +359,51 @@ export async function qualifyNativeClaims(container: any, fixture: {
     assert.equal(canceledCurrent.status, "canceled"); assert.equal(Number(canceledCurrent.summary.refunded_total), 0);
     check("native-canceled-order-stable-refund-key-preserves-original-unreconciled-outcome", () => {});
   } finally { provider.refundPayment = originalRefund; events.emit = originalEmit; }
+
+  const cancelOriginal = await original(false);
+  const { result: cancelClaim } = await beginClaimOrderWorkflow(container).run({
+    input: { order_id: cancelOriginal.order.id, type: "refund" },
+  });
+  const cancelOrder = () => cancelOrderWorkflow(container).run({
+    input: { order_id: cancelOriginal.order.id, no_notification: true },
+  });
+  const cancelState = async () => ({
+    order: await graph("order", cancelOriginal.order.id, ["id", "status", "summary.*", "credit_lines.*"]),
+    refunds: await postgres("refund").where({ payment_id: cancelOriginal.paymentId }).orderBy("id"),
+  });
+  let cancelRefundCalls = 0;
+  provider.refundPayment = async function (...args: any[]) {
+    cancelRefundCalls++;
+    return originalRefund.apply(this, args);
+  };
+  try {
+    const before = await cancelState();
+    const captures = await postgres("capture").where({ payment_id: cancelOriginal.paymentId });
+    assert.equal(captures.length, 1);
+    assert.ok(Number(captures[0].amount) > 0);
+    assert.equal(before.order.status, "pending");
+    assert.equal(before.refunds.length, 0);
+    await assert.rejects(cancelOrder, (error: { message: string }) => {
+      assert.match(error.message, /existing active order change/i);
+      return true;
+    });
+    const failed = await cancelState();
+    check("native-order-cancellation-can-refund-before-failing-on-active-claim", () => {
+      assert.equal(cancelRefundCalls, 1);
+      assert.equal(failed.order.status, before.order.status);
+      assert.equal(failed.refunds.length, 1);
+      assert.equal(failed.refunds[0].status, "succeeded");
+      assert.equal(Number(failed.refunds[0].amount), Number(captures[0].amount));
+      assert.deepEqual(failed.order.credit_lines, before.order.credit_lines);
+    });
+    await cancelBeginOrderClaimWorkflow(container).run({ input: { claim_id: cancelClaim.claim_id! } });
+    await cancelOrder();
+    const recovered = await cancelState();
+    check("native-order-cancellation-retry-keeps-original-refund-but-omits-credit", () => {
+      assert.equal(cancelRefundCalls, 1);
+      assert.equal(recovered.order.status, "canceled");
+      assert.deepEqual(recovered.refunds, failed.refunds);
+      assert.equal(recovered.order.credit_lines.filter((credit: { amount: unknown }) => Number(credit.amount) > 0).length, 0);
+    });
+  } finally { provider.refundPayment = originalRefund; }
 }
