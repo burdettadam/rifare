@@ -77,6 +77,15 @@ when there is more than one channel. Keep products outside the public
 catalog unpublished on single-channel installations. Before enabling the
 catalog on staging, verify its visible products using the selected key.
 
+To enable guest cart preparation in the shop, set
+`RIFARE_SHOP_CART_REGION_ID` and `RIFARE_SHOP_CART_SALES_CHANNEL_ID` to
+the Medusa region and the channel associated with the catalog key. Leave
+either value unset to keep the shop read-only. Shoppers can add variants,
+view the native subtotal, and remove lines. The browser keeps the guest
+cart ID in session storage for the configured region and channel. When a
+write response is uncertain, the shop tells the shopper to check the
+cart before retrying. Checkout and payment remain held.
+
 ## HTTPS staging candidate
 
 The `staging-medusa` profile targets one host with Medusa and an isolated
