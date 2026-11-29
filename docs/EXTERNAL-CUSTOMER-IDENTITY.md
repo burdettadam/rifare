@@ -68,10 +68,13 @@ cookie and the response redirects to `/shop`. HTTPS uses a Secure host-only
 `__Host-rifare_shop` cookie. The cookie expires after five minutes and the
 native validator still enforces the JWT's own expiry and MFA requirements.
 The shop receives only account status. Local sign-out clears the cookie and
-leaves the provider session in place. The shop can report that a verified
-identity still needs a customer account. Account creation and cart association
-remain separate work. Unknown or expired callback states use the native
-API error because their storefront context is unavailable.
+leaves the provider session in place. When a verified shopper chooses
+**Create account**, the shop rechecks the provider identity and uses Medusa's
+native workflow with the current verified email. Existing registered accounts
+with that email are rejected. A guest record with the same email stays separate.
+The shopper signs in again to obtain a credential for the newly associated
+customer. Guest cart association remains separate. Unknown or expired callback
+states use the native API error because their storefront context is unavailable.
 
 Callback requests
 must carry the initiating browser's cookie. POST callbacks also require the exact

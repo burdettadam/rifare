@@ -46,6 +46,7 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
       <a id="cart-link" href="/shop?cart=1" hidden>Cart</a>
       <span id="account-state" role="status"></span>
       <button id="sign-in" type="button" hidden>Sign in</button>
+      <button id="create-account" type="button" hidden>Create account</button>
       <button id="sign-out" type="button" hidden>Sign out</button>
     </div>
   </header>
