@@ -22,8 +22,9 @@ the older diagnostic application before complete scenario equivalence (ADR-0093)
    verify production isolation and durability, and obtain receiving-operator and
    production acceptance. Before enabling effects, qualify the real payment
    provider and verify original-outcome recovery after an interrupted charge or
-   order. Map returns, exchanges, order changes, support and loyalty requirements
-   to upstream capabilities.
+   order. The [post-purchase coverage](QUALIFICATION.md#native-post-purchase-coverage)
+   records the native workflows exercised and the remaining refund, support and
+   loyalty work.
 
 Older milestone packets and architecture recovery documents preserve detailed
 product requirements and history. Their retired SQLite implementations and

@@ -1,6 +1,6 @@
 # COMMERCE-ENGINE-03 - Native ordinary order claims
 
-State: bounded local implementation accepted by delegated maintainer; normal integration pending.
+State: bounded local implementation integrated. Live refund reconciliation remains open.
 Base: `c949b1763d55be05561331adca450a90fdd856b5`. Branch: `feat/medusa-native-claims`.
 Writer/integration owner: root, existing primary checkout.
 Contract: [ADR-0090](../../docs/decisions/0090-native-order-claims.md).
@@ -272,3 +272,27 @@ Source dependencies/configuration/receipts/dump/reviews remain. Rifare: one prim
 (root active), zero linked/verification checkouts. Provider: one primary/40 linked,
 read-only inventory only. Root continues original payment observations in RCG-4B-C11;
 full connected authority, financial reconciliation and production gates remain open.
+
+## Current Medusa post-purchase coverage
+
+The standalone runtime at `c83026a` passed all 46 native commerce groups on
+two fresh local PostgreSQL databases. This documentation revision used the same
+application and package sources as the compiled `dc44a21` candidate. The runtime
+used the pinned Medusa 2.23.0 dependencies, synthetic System payments and manual
+fulfillment. Customer checkout, order, return, transfer and payment-hook requests
+returned the expected public holds.
+
+The second run bootstrapped a disposable merchant operator and checked the
+compiled Admin HTTP collections for orders, returns, exchanges and claims.
+Anonymous requests returned 401. The signed-in operator received the native
+fixture records from each collection. Order edits were exercised directly
+through the native workflows. Both databases and their processes were retired.
+The primary checkout was the sole writer, with zero linked checkouts.
+
+The active-claim and canceled-order fixtures again showed a refund can reach
+the provider before order bookkeeping fails. The active-claim fixture recovered
+the original bookkeeping once under the same key after the claim cleared. The
+canceled-order fixture retained one refund and an unresolved order outcome.
+Resolving and verifying that outcome remains a payment release gate. The
+[coverage map](../../docs/QUALIFICATION.md#native-post-purchase-coverage) records
+the ordinary merchant operations and remaining product requirements.
