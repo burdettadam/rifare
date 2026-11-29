@@ -599,6 +599,28 @@ had one primary checkout and zero linked worktrees. The database used
 temporary memory-backed storage. Host power loss and durability of the
 selected deployment storage remain open.
 
+### Connected provider checkpoint
+
+On November 29, 2026 UTC, the provider's serving executable and role-pool
+configuration were merged, as was the separate optional migration command.
+The provider owner-role qualification remained an open draft covering a
+different schema group. The provider repository's recent deployment records
+were for its stack release. Rifare had zero GitHub environments or
+deployments, and this review found no assigned Rifare staging origin or
+enrolled caller. The release operator still needs to identify that pairing.
+[Serving executable](https://github.com/ElevenID/marty-ui/pull/2063)
+[Migration command](https://github.com/ElevenID/marty-ui/pull/2077)
+[Owner-role qualification](https://github.com/ElevenID/marty-ui/pull/2038)
+
+The pinned provider contract and Rifare's transport agree on the four managed
+caller routes, the original challenge request link, the selected
+`direct_post` form, and the original-result receipt route. At `d273652`,
+all 68 local command and synthetic mTLS wire checks and all three pinned
+Protocol receipt tests passed. Connected certificate enrollment, managed
+signer custody, and live recovery remain open. The
+[connected qualification inputs](../../docs/NATIVE-DELEGATED-CONTINUATION.md#inputs-for-connected-qualification)
+identify what is needed from each operator.
+
 ### Clock regression during native qualification
 
 A disposable diagnostic build from development `09a6ccf` logged numerical
