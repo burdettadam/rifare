@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type { AuthenticatedMedusaRequest, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules, ProductStatus, PromotionActions } from "@medusajs/framework/utils";
 import { addToCartWorkflow, createApiKeysWorkflow, createCartWorkflow, createCartCreditLinesWorkflow, createProductsWorkflow,
@@ -17,6 +17,7 @@ import { checkCartAccess } from "../cart-context/policy";
 import { cartContextConfig } from "../config/local-commerce";
 import { runWithStoreCartAccess } from "../cart-context/store-access";
 import "../storefront/account-cart";
+import { prepareShopCheckout } from "../storefront/checkout-preview";
 import { readLockedCartFacts } from "../modules/operation-journal/cart-facts";
 import { parseOriginalCommand, requireCommandCartMatch } from "../modules/operation-journal/command";
 import { operationJournalModule } from "../modules/operation-journal";
@@ -845,6 +846,67 @@ export default async function verifyCartContext({ container }: ExecArgs) {
           assert.equal(peer.requests.length, countBeforeStale);
           check("native-authority-cart-change-during-tls-refuses-and-consumes-original-opportunity", () => {});
         } finally { staleSession.close(); peer.releaseHandshake(); await staleResult; }
+
+        const checkoutCart = await carts.createCarts({
+          customer_id: alice.customer.id, region_id: regions[0].id, sales_channel_id: channels[0].id, currency_code: "usd",
+        });
+        await carts.addLineItems({ cart_id: checkoutCart.id, title: "Synthetic download", quantity: 1,
+          unit_price: 12.34, requires_shipping: false });
+        const checkoutReq = { scope: container, auth_context: admission.actor } as AuthenticatedMedusaRequest;
+        const checkoutScope = { customer: alice.customer.id, region: regions[0].id, channel: channels[0].id };
+        const preview = await prepareShopCheckout(checkoutReq, checkoutCart.id, checkoutScope);
+        const confirmed = await prepareShopCheckout(checkoutReq, checkoutCart.id, checkoutScope, preview.preview);
+        const checkoutOriginal = Buffer.from(confirmed.original.commandBytes);
+        const checkoutId = preview.preview.command_id;
+        const checkoutRows = () => postgres("rifare_operation").where({ original_command_uuid: checkoutId });
+        assert.equal(confirmed.original.command.payable_minor_units, "1234");
+        assert.equal(await checkoutRows().first(), undefined);
+        const connectionCount = peer.connections;
+        await assert.rejects(journal.openAuthoritySession(checkoutOriginal, Buffer.from("{}"), admission, transport),
+          /Invalid authority START descriptor/);
+        const otherCaller = { ...descriptor, correlation: {
+          ...descriptor.correlation, actor: { ...descriptor.correlation.actor, id: "urn:rifare:synthetic:other" },
+        } };
+        await assert.rejects(journal.openAuthoritySession(checkoutOriginal, Buffer.from(JSON.stringify(otherCaller)), admission, transport),
+          /Authority sender is unavailable/);
+        assert.equal(await checkoutRows().first(), undefined);
+        assert.equal(peer.connections, connectionCount);
+        check("native-authority-preflight-refuses-without-consuming-checkout-original", () => {});
+
+        // A two-write implementation would fail its INSERT here even if
+        // it planned to retain the correct bytes in a later transaction.
+        await postgres.raw(`alter table rifare_operation add constraint rifare_fixture_checkout_insert_start
+          check (original_command_uuid <> '${checkoutId}' or (
+            start_command_bytes is not null and start_command_digest is not null and start_correlation is not null
+          ))`);
+        try {
+          const approval = await journal.openAuthoritySession(checkoutOriginal, descriptorBytes, admission, transport);
+          try {
+            const admittedCheckout = await checkoutRows().first();
+            assert.equal(admittedCheckout.revision, 1);
+            assert.equal(admittedCheckout.command_bytes, confirmed.original.commandBytes);
+            assert.equal(JSON.parse(admittedCheckout.start_command_bytes).operation.request_digest, confirmed.original.commandDigest);
+            assert.equal(admittedCheckout.start_claimed_at, null);
+            assert.equal(peer.connections, connectionCount);
+            discardNextStartResponse = true;
+            await assert.rejects(approval.start());
+          } finally { approval.close(); }
+          const recovery = await journal.openAuthoritySession(checkoutOriginal, Buffer.from("{}"), admission, transport);
+          try {
+            assert.equal(recovery.recovery_only, true);
+            await assert.rejects(recovery.start(), /Authority sender is unavailable/);
+            await recovery.recover();
+            const checkoutRequests = peer.requests.filter((request: any) =>
+              (request.body?.command === "START_USE" ? request.body.command_id : request.body?.original_command_id) === checkoutId);
+            assert.deepEqual(checkoutRequests.map((request: any) => request.body.command), ["START_USE", "RECOVER_RESULT"]);
+            assert.ok(checkoutRequests.every((request: any) => request.tls_authorized === true));
+            assert.equal((await checkoutRows()).length, 1);
+            assert.ok((await checkoutRows().first()).start_response_bytes);
+          } finally { recovery.close(); }
+        } finally {
+          await postgres.raw("alter table rifare_operation drop constraint rifare_fixture_checkout_insert_start");
+        }
+        check("verified-shop-checkout-original-retains-start-atomically-and-recovers-over-mtls", () => {});
       } finally { transport.close(); await peer.close(); }
 
       const changed = Buffer.from(JSON.stringify({ ...command, payable_minor_units: "0" }));

@@ -14,6 +14,10 @@ server. Customer request flags cannot stand in for verification or select an ori
 No public route, wallet, signer or credential-custody service is introduced.
 
 The existing `start`/`recover`/request-verification methods retain C6/C7 semantics.
+For a new original, the sender checks canonical START bytes and configured
+caller correlation before committing the original and complete START together.
+Recovery uses the retained START. A new descriptor cannot replace those bytes
+or reopen the original's dispatch opportunity.
 `prepareProof(exactCompactVPBytes)` captures input before awaiting and returns a
 session-private handle. It requires a current concrete C7 verification and persists
 the selected original/challenge/query/request context and compact-proof digest.
