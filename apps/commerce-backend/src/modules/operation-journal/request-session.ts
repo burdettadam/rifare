@@ -8,10 +8,10 @@ const unavailable = () => new Error("Verified authority session is unavailable")
 /** Compose the real C6 retrieval with native verification. Its private results
  * cannot be supplied to another session as a verification or effect assertion. */
 export async function openVerifiedAuthoritySession(journal: OperationJournalService,
-  input: Uint8Array, descriptor: Uint8Array, context: Context, transport: unknown, verifier: unknown) {
+  input: Uint8Array, descriptor: Uint8Array, context: Context, transport: unknown, verifier: unknown, startBefore?: number) {
   if (!(verifier instanceof PinnedRequestVerifier)) throw unavailable();
   const captured = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
-  const native = await openNativeAuthoritySession(journal, input, descriptor, captured, transport);
+  const native = await openNativeAuthoritySession(journal, input, descriptor, captured, transport, startBefore);
   return Object.freeze({
     ...bindVerifiedRequest(journal, captured, native, verifier),
     get recovery_only() { return native.recovery_only; },

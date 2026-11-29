@@ -44,7 +44,7 @@ async function storeCartScope(req: MedusaRequest) {
   return config;
 }
 
-async function accountCartScope(req: AuthenticatedMedusaRequest) {
+export async function accountCartScope(req: AuthenticatedMedusaRequest) {
   if (!shopCartConfig()) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop cart unavailable");
   const customer = req.auth_context?.auth_provider === "external-oidc" && await currentCustomer(req);
   if (!customer) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Customer reauthentication required");
@@ -129,7 +129,7 @@ async function requireStoreVariant(req: MedusaRequest, id: string, channel: stri
       !data[0].product?.sales_channels?.some((entry) => entry?.id === channel)) throw unavailable();
 }
 
-function cartFailure(res: MedusaResponse, error: unknown) {
+export function cartFailure(res: MedusaResponse, error: unknown) {
   const type = MedusaError.isMedusaError(error) ? error.type : undefined;
   const status = type === MedusaError.Types.UNAUTHORIZED ? 401 :
     type === MedusaError.Types.NOT_FOUND ? 404 :
@@ -140,7 +140,7 @@ function cartFailure(res: MedusaResponse, error: unknown) {
 
 const guestNotFound = () => new MedusaError(MedusaError.Types.NOT_FOUND, "Guest cart unavailable");
 
-function requireShopOrigin(req: MedusaRequest) {
+export function requireShopOrigin(req: MedusaRequest) {
   const origin = new URL(process.env.RIFARE_WEB_ORIGIN ?? "http://127.0.0.1:9000").origin;
   if (req.headers.origin !== origin) throw unavailable();
 }

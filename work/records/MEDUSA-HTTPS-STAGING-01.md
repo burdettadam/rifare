@@ -189,3 +189,33 @@ The standalone dependency inventory found a TypeScript peer mismatch and
 files covered by Medusa's Enterprise Materials notice. The release owner
 must resolve the applicable rights for the chosen build before deploying
 or distributing it. See the [standalone runtime review](../../docs/QUALIFICATION.md#standalone-runtime-dependency-review).
+
+## Storefront approval submission and recovery
+
+The approval routes bind the shopper's reviewed checkout to one native
+original. A matching server-owned grant and authority selection is required.
+Only the original ID and status are returned. The first send observes the
+signed preview deadline through admission and up to the transport write.
+Original-ID recovery remains available after the preview window.
+
+The standalone build, TypeScript and all 164 development tests passed.
+The compiled backend passed 49 HTTP identity and storefront checks with
+synthetic OIDC and disposable PostgreSQL, including anonymous refusal and
+the default 503 with no authority registration. Separately, 13 native
+request-retention groups passed with disposable PostgreSQL and a synthetic
+mTLS peer. They covered lost START response, duplicate submission, foreign
+recovery, signed recovery, slow INSERT rollback and no first send after
+a late COMMIT. The disposable databases were retired.
+
+Independent authority review found the expiry gap during native admission
+and the interval before the transport write. The revised change passed
+review of both boundaries. Independent regression review found no
+outstanding source issue. The work used the Rifare primary checkout with
+no linked worktrees. The runtime build reused the compatible installed
+dependency cache. Logs are retained in ignored local evidence.
+
+The provider owner still needs to supply the delegated-use HTTPS endpoint,
+enrolled Rifare caller and supported grant mapping. With those inputs,
+Rifare can register the resolver and qualify the connected approval flow
+on the assigned staging host. Customer approval completion, protected
+commerce effects and release acceptance remain open.

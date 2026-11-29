@@ -102,6 +102,11 @@ export class PinnedRequestVerifier {
   }
   close() { this.#closed = true; }
   #active() { if (this.#closed) deny("TRUST_RETIRED"); }
+  transportBinding() {
+    this.#active();
+    const { origin, provider_ref, organization_id, actor } = this.#trust;
+    return { origin, correlation: { provider_ref, organization_id, actor: { ...actor } } };
+  }
   describe(handle: unknown): Readonly<Row> {
     this.#active();
     const result = handle && typeof handle === "object" ? this.#results.get(handle) : undefined;

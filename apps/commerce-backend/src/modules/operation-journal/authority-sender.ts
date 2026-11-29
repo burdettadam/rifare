@@ -6,16 +6,17 @@ export { authorityAdapters } from "./authority-assets";
 
 type Context = Parameters<OperationJournalService["admit"]>[1];
 type RetainedStart = { command_bytes: string; command_digest: string; correlation: string };
-type Selection = { original: Buffer; descriptor: Buffer } | { commandId: string };
+type Selection = { original: Buffer; descriptor: Buffer; startBefore?: number } | { commandId: string };
 const unavailable = () => new MedusaError(MedusaError.Types.NOT_ALLOWED, "Authority sender is unavailable");
 
 export async function openNativeAuthoritySession(
   journal: OperationJournalService, input: Uint8Array, descriptor: Uint8Array,
-  context: Context, transport: unknown,
+  context: Context, transport: unknown, startBefore?: number,
 ) {
   if (!(input instanceof Uint8Array) || !(descriptor instanceof Uint8Array) ||
       input.byteLength > 1024 || descriptor.byteLength > 4096) throw unavailable();
-  return openSender(journal, { original: Buffer.from(input), descriptor: Buffer.from(descriptor) }, context, transport);
+  if (startBefore !== undefined && !Number.isSafeInteger(startBefore)) throw unavailable();
+  return openSender(journal, { original: Buffer.from(input), descriptor: Buffer.from(descriptor), startBefore }, context, transport);
 }
 
 /** Restarts from the retained original, independently of the shopper's checkout preview. */
@@ -48,8 +49,14 @@ async function openSender(journal: OperationJournalService, selection: Selection
         !boundTo(JSON.parse(start.correlation))) throw unavailable();
     return encoded;
   }
+  const startBefore = "original" in selection ? selection.startBefore : undefined;
+  const checkAdmissionTime = () => {
+    if (startBefore !== undefined && Date.now() >= startBefore) {
+      throw new MedusaError(MedusaError.Types.CONFLICT, "Checkout preview expired");
+    }
+  };
   const admitted = "original" in selection
-    ? await admit(selection.original, capturedContext, { descriptor: selection.descriptor, validate: bindStart })
+    ? await admit(selection.original, capturedContext, { descriptor: selection.descriptor, validate: bindStart, checkAdmissionTime })
     : undefined;
   const commandId = "commandId" in selection ? selection.commandId : admitted!.operation.original_command_uuid;
   let ticket = admitted?.send_ticket ?? null;
@@ -67,6 +74,7 @@ async function openSender(journal: OperationJournalService, selection: Selection
   let closed = false;
   const cancellation = new AbortController();
   const guard = () => { if (closed) throw unavailable(); };
+  const guardStart = () => { guard(); checkAdmissionTime(); };
   const checkRecovery = async () => {
     guard();
     const current = await recovery(commandId, capturedContext);
@@ -85,11 +93,12 @@ async function openSender(journal: OperationJournalService, selection: Selection
       // Consume before any await, including failures before or during TLS.
       ticket = null;
       if (!initialTicket) throw unavailable();
+      guardStart();
       const response = await send(encoded.request, async () => {
-        guard();
+        guardStart();
         await claim(commandId, initialTicket, capturedContext);
-        guard();
-      }, guard, cancellation.signal);
+        guardStart();
+      }, guardStart, cancellation.signal, startBefore);
       await observe(commandId, Buffer.from(JSON.stringify(response.response)), false, capturedContext);
       await checkRecovery();
       return response;

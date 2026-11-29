@@ -42,7 +42,8 @@ export type UnverifiedRequestArtifact = Readonly<{
   request_signature_verified: false; qualification: 'candidate_contract_only';
 }>;
 type RetainedRequest = Readonly<{ original: string; uri: string; challengeId: string }>;
-type ExchangeProfile = Readonly<{ body?: Uint8Array; contentType?: string; responseLimit?: number; protectedResponse?: boolean }>;
+type ExchangeProfile = Readonly<{ body?: Uint8Array; contentType?: string; responseLimit?: number;
+  protectedResponse?: boolean; writeBefore?: number }>;
 const uuid = /^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isUuid = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
 export type ProofSubmissionArtifact = Readonly<{ submission_id: string; challenge_id: string; proof_digest: string;
@@ -190,11 +191,12 @@ export class PublicDelegatedUseClient {
     return this.#send(encoded, encoded, guard);
   }
   async startAfterAdmission(original: unknown, admission: () => Promise<void>,
-    guard: () => void, signal?: AbortSignal): Promise<BoundDelegatedResponse> {
+    guard: () => void, signal?: AbortSignal, writeBefore?: number): Promise<BoundDelegatedResponse> {
     this.#available();
     const encoded = this.#original(original);
-    if (typeof admission !== 'function') fail('PUBLIC_USE_INPUT_INVALID');
-    return this.#send(encoded, encoded, guard, admission, signal);
+    if (typeof admission !== 'function' || writeBefore !== undefined && !Number.isSafeInteger(writeBefore))
+      fail('PUBLIC_USE_INPUT_INVALID');
+    return this.#send(encoded, encoded, guard, admission, signal, { writeBefore });
   }
   async recover(original: unknown, recovery: unknown, guard: () => void): Promise<BoundDelegatedResponse> {
     return this.#recover(original, recovery, guard);
@@ -245,7 +247,7 @@ export class PublicDelegatedUseClient {
     }, admission, signal);
   }
   #send(original: EncodedDelegatedCommand, outbound: EncodedDelegatedCommand,
-    guard: () => void, admission?: () => Promise<void>, signal?: AbortSignal, continuation = false): Promise<BoundDelegatedResponse> {
+    guard: () => void, admission?: () => Promise<void>, signal?: AbortSignal, profile?: ExchangeProfile): Promise<BoundDelegatedResponse> {
     return this.#exchange(this.#url, outbound, guard, (body, response) => {
       let bound: BoundDelegatedResponse;
       try {
@@ -263,9 +265,9 @@ export class PublicDelegatedUseClient {
           fail('PUBLIC_USE_RESPONSE_INVALID');
         this.#requests.set(bound, Object.freeze({ original: original.canonical_json, uri, challengeId }));
       } else if (links.length) fail('PUBLIC_USE_RESPONSE_INVALID');
-      if (continuation) this.#finalResponse(bound);
+      if (profile?.protectedResponse) this.#finalResponse(bound);
       return bound;
-    }, admission, signal, continuation ? { protectedResponse: true } : undefined);
+    }, admission, signal, profile);
   }
 
   #finalResponse(bound: BoundDelegatedResponse): void {
@@ -322,7 +324,7 @@ export class PublicDelegatedUseClient {
     signal?: AbortSignal): Promise<BoundDelegatedResponse> {
     this.#available(); const encoded = this.#original(original, 'FINALIZE_USE');
     if (typeof admission !== 'function') fail('PUBLIC_USE_INPUT_INVALID');
-    return this.#send(encoded, encoded, guard, admission, signal, true);
+    return this.#send(encoded, encoded, guard, admission, signal, { protectedResponse: true });
   }
 
   #finalRecovery(original: unknown, recovery: unknown) {
@@ -339,7 +341,7 @@ export class PublicDelegatedUseClient {
     signal?: AbortSignal): Promise<BoundDelegatedResponse> {
     this.#available(); const { retained, encoded } = this.#finalRecovery(original, recovery);
     if (typeof admission !== 'function') fail('PUBLIC_USE_INPUT_INVALID');
-    return this.#send(retained, encoded, guard, admission, signal, true);
+    return this.#send(retained, encoded, guard, admission, signal, { protectedResponse: true });
   }
 
   async recoverReceiptAfterAdmission(original: unknown, recovery: unknown, admission: () => Promise<void>, guard: () => void,
@@ -463,6 +465,7 @@ export class PublicDelegatedUseClient {
               }
               // All caller/native callbacks are finished. No await or further
               // owner dispatch may intervene before these exact application bytes.
+              if (profile.writeBefore !== undefined && Date.now() >= profile.writeBefore) fail('PUBLIC_USE_GUARD_DENIED');
               active!.end(bytes);
             } catch (error) { failure(error); }
           });
