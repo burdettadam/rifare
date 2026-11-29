@@ -613,6 +613,22 @@ checkout and zero linked worktrees were registered. The assigned HTTPS origin,
 real provider consent and callback registration, and connected delegated-use
 approval remain open.
 
+#### Provider token minimization
+
+The `05373d3` Linux standalone build exercised fresh account setup
+and reauthentication through Nginx HTTPS and a synthetic OIDC peer.
+The peer returned separate access, refresh and ID tokens on both
+completed exchanges. The logical PostgreSQL export included the native
+identity rows and the fixture customer. None of the six exact token
+values appeared in that export, the application log or the proxy access
+log. The external identity stored the issuer, subject and verified email
+fields. The supplied tokens and the database export were inspected in
+temporary fixture storage. The Linux standalone build, all 165 development
+checks and 30 HTTPS smoke checks passed. All disposable containers and
+temporary outputs were retired. The hosted provider and ingress still
+require their own qualification.
+[Medusa 2.23.1 auth callback hook](https://github.com/medusajs/medusa/releases/tag/v2.23.1)
+
 #### Leaving the account cart after sign-out
 
 The exact `bf32576` Linux build passed all 165 development checks.
