@@ -8,7 +8,7 @@ import { NativeReceiptVerifier } from "./receipt-verifier";
 
 type Context = Parameters<OperationJournalService["admit"]>[1];
 /** A signer transfers ownership of its returned proof buffer. */
-type ManagedProofSigner = (request: Readonly<{
+export type ManagedProofSigner = (request: Readonly<{
   commandId: string;
   requestDigest: string;
   expiresAt: number;

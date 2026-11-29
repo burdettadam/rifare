@@ -14,7 +14,7 @@ import { createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow } from "@medus
 import { nativeReceiptFixture, bytes } from "./native-receipt-fixture";
 import { authorityAdapters } from "../modules/operation-journal/authority-assets";
 import { recoverCheckoutApproval, shopCheckoutAuthority } from "../storefront/checkout-approval";
-import { openShopCheckoutContinuation, shopAuthorityResolver } from "../storefront/checkout-authority-config";
+import { openShopCheckoutContinuation, runShopCheckoutApproval, shopAuthorityResolver } from "../storefront/checkout-authority-config";
 
 /** Actual native owner + explicit mTLS composition with genuine synthetic C7/C8
  * signatures. The peer is a diagnostic, never a connected provider or VP verifier. */
@@ -352,6 +352,77 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         await assert.rejects(otherSession.recoverFinalization(), "changed-origin result recovery was accepted"); await assert.rejects(otherSession.recoverReceipt());
         assert.equal(requests.length, count); assert.equal(applicationBytes, plaintext); assert.deepEqual(await original.row(), before);
       } finally { normal.close(); otherSession.close(); wrong.close(); }
+    });
+    await check("server-managed-approval-runs-one-original-from-signer-through-signed-receipt", async () => {
+      const previous = { original, ack, finalResponse, compactReceipt, proofCalls, finalCalls };
+      original = await fixture.makeOriginal();
+      ack = finalResponse = compactReceipt = undefined;
+      proofCalls = finalCalls = 0;
+      const scope = { resolve: (key: string) => key === shopCheckoutAuthority ?
+        async () => ({ transport: client, verifier: fixture.requestVerifier, receiptVerifier: fixture.verifier }) : container.resolve(key) } as typeof container;
+      const commandId = original.command.command_id;
+      try {
+        let signCalls = 0;
+        const sign: Parameters<typeof runShopCheckoutApproval>[3] = async input => {
+          signCalls++;
+          assert.equal(input.commandId, commandId);
+          assert.equal(Buffer.from(input.compactRequest).toString(), (await original.row()).request_bytes);
+          return Buffer.from(proof);
+        };
+        const count = requests.length;
+        await assert.rejects(runShopCheckoutApproval(scope, commandId, {
+          ...fixture.context, actor: { ...fixture.context.actor, actor_id: "cus_unrelated" },
+        }, sign));
+        assert.equal(signCalls, 0);
+        assert.equal(requests.length, count);
+        assert.deepEqual(await runShopCheckoutApproval(scope, commandId, fixture.context, sign), {
+          command_id: commandId, state: "approval_recorded",
+        });
+        assert.equal(signCalls, 1);
+        assert.equal(proofCalls, 1);
+        assert.equal(finalCalls, 1);
+        const exchanged = requests.slice(count);
+        assert.equal(exchanged.length, 4);
+        assert.equal(codec.encodeDelegatedCommand(exchanged[0].raw).request.original_command_id, commandId);
+        assert.ok(exchanged[1].path.endsWith("/submit"));
+        assert.equal(codec.encodeDelegatedCommand(exchanged[2].raw).request.command, "FINALIZE_USE");
+        assert.ok(exchanged[3].path.endsWith("/receipts/recover"));
+        const retained = await original.row();
+        assert.equal(retained.receipt_bytes, compactReceipt!.toString());
+        assert.equal(retained.state, "awaiting_authority");
+        await assert.rejects(runShopCheckoutApproval(scope, commandId, fixture.context, sign));
+        assert.equal(signCalls, 1);
+        assert.equal(requests.length, count + 4);
+        assert.deepEqual(await original.row(), retained);
+
+        original = await fixture.makeOriginal();
+        ack = finalResponse = compactReceipt = undefined;
+        proofCalls = finalCalls = 0;
+        const interruptedId = original.command.command_id, interruptedCount = requests.length;
+        let interruptedSignal: AbortSignal | undefined;
+        dropFinalReply = true;
+        try {
+          await assert.rejects(runShopCheckoutApproval(scope, interruptedId, fixture.context, async (_input, signal) => {
+            interruptedSignal = signal;
+            return Buffer.from(proof);
+          }));
+        } finally { dropFinalReply = false; }
+        assert.equal(interruptedSignal?.aborted, true);
+        const interrupted = await original.row();
+        assert.ok(interrupted.final_claimed_at);
+        assert.equal(interrupted.final_response_bytes, null);
+        assert.equal(requests.length, interruptedCount + 3);
+        await assert.rejects(runShopCheckoutApproval(scope, interruptedId, fixture.context, sign));
+        assert.equal(signCalls, 1);
+        assert.equal(requests.length, interruptedCount + 3);
+        assert.deepEqual(await shopResult(fixture.verifier), { status: 202,
+          body: { command_id: interruptedId, state: "approval_recorded" } });
+        assert.equal(proofCalls, 1);
+        assert.equal(finalCalls, 1);
+        assert.equal(requests.length, interruptedCount + 5);
+      } finally {
+        ({ original, ack, finalResponse, compactReceipt, proofCalls, finalCalls } = previous);
+      }
     });
     await check("retired-C7-trust-does-not-invent-current-verification-for-identical-proof-recovery", async () => {
       fixture.requestVerifier.close(); session.close(); session = await reopen(); const challenge = await session.recover();
