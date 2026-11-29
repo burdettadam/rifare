@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 
 // ADR-0089: two narrowly pinned native UI corrections, not a replacement
 // dashboard. Remove when fixed upstream releases are selected and requalified.
@@ -108,11 +109,13 @@ export function externalIdentityConfig(env: Environment, webOrigin: string): Ext
   return { issuer: issuer.href, clientId, clientSecret, callbackUrl, webOrigin, signingAlgorithm, synthetic };
 }
 
-/** Explicit development profile. This is not a production configuration. */
+/** Loopback application and database, with optional HTTPS ingress in staging. */
 export function localCommerceConfig(env: Environment) {
   cartContextConfig(env);
-  if (env.RIFARE_COMMERCE_PROFILE !== "local-medusa" ||
-      ![undefined, "development", "test"].includes(env.NODE_ENV)) {
+  const local = env.RIFARE_COMMERCE_PROFILE === "local-medusa" &&
+    [undefined, "development", "test"].includes(env.NODE_ENV);
+  const staging = env.RIFARE_COMMERCE_PROFILE === "staging-medusa" && env.NODE_ENV === "production";
+  if (!local && !staging) {
     throw new Error("RIFARE_COMMERCE_PROFILE_UNQUALIFIED");
   }
   const testCheckoutLock = env.RIFARE_TEST_CHECKOUT_LOCK;
@@ -151,7 +154,14 @@ export function localCommerceConfig(env: Environment) {
       database.pathname.length < 2 || database.hash || database.search) {
     throw new Error("RIFARE_COMMERCE_LOCAL_DATABASE_REQUIRED");
   }
-  if (web.protocol !== "http:" || !loopback.has(web.hostname) ||
+  if (staging) {
+    const origin = env.RIFARE_WEB_ORIGIN;
+    const dnsName = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(web.hostname);
+    if (web.protocol !== "https:" || !dnsName || isIP(web.hostname) ||
+        web.hostname.endsWith(".localhost") || (origin !== web.origin && origin !== web.origin + "/")) {
+      throw new Error("RIFARE_COMMERCE_STAGING_HTTPS_ORIGIN_REQUIRED");
+    }
+  } else if (web.protocol !== "http:" || !loopback.has(web.hostname) ||
       web.username || web.password || web.pathname !== "/" || web.search || web.hash) {
     throw new Error("RIFARE_COMMERCE_LOCAL_ORIGIN_REQUIRED");
   }
