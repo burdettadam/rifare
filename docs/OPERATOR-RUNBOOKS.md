@@ -67,6 +67,23 @@ operation held when the provider outcome or bookkeeping is unresolved.
    [Restore and cutover](DEVELOPMENT.md#restore-and-cutover) ·
    [Receiving-operator acceptance](MERCHANT-PORTABILITY.md#receiving-operator-rehearsal)
 
+### Restore a journal hold recorded after backup
+
+Use the authorized privacy operator and current custody records outside the
+snapshot to match the installation, customer and exact original operation.
+While the destination remains offline, apply a verified active hold with
+the restored row's revision, before reconciling erasure or uninstall.
+Hold application needs the retained operation and its subject binding.
+Keep the destination offline and escalate a missing row, missing evidence
+or conflicting identity to the privacy owner.
+
+Reconcile erasure through the journal service and verify the held operation
+is retired, remains available to the privacy owner and refuses replay.
+Keep held records out of a minimized refusal import. When a later release
+is authorized, use the current row revision and verify that retained
+personal fields are minimized and the original refusal survives.
+[Local journal restore evidence](../work/records/COMMERCE-OPERATION-01.md#restore-of-a-current-privacy-hold)
+
 The removed SQLite operator drills and migration coordinator are preserved
 in the pre-simplification revision.
 [Historical SQLite runbooks](https://github.com/burdettadam/rifare/blob/9b2fbec0e2d831e0b5e26254d01df5c844327b69/docs/OPERATOR-RUNBOOKS.md)

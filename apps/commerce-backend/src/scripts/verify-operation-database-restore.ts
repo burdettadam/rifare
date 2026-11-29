@@ -117,6 +117,48 @@ export default async function verifyDatabaseRestore({ container }: ExecArgs) {
     }));
     return;
   }
+  if (phase === "source-hold-erase" || phase === "reconcile-held-erase") {
+    const before = await operationRow();
+    assert.equal(before.state, "awaiting_authority");
+    assert.equal(before.privacy_hold, false);
+    assert.ok(before.command_bytes);
+    assert.equal(await journal.setPrivacyHold(customerId, operationId, before.revision, true, operator), true);
+
+    if (phase === "source-hold-erase") {
+      await journal.erasePrivacySubject(customerId, operator);
+    } else {
+      await journal.reconcilePrivacyRestore([], [customerId], operator);
+      await journal.reconcilePrivacyRestore([], [customerId], operator);
+    }
+
+    const held = await operationRow();
+    assert.equal(held.state, "retired");
+    assert.equal(held.privacy_hold, true);
+    assert.equal(held.original_command_uuid, command.command_id);
+    assert.equal(held.command_bytes, before.command_bytes);
+    assert.equal(held.revision, before.revision + 2);
+    const original = Buffer.from(JSON.stringify(command));
+    const fresh = Buffer.from(JSON.stringify({ ...command, command_id: randomUUID() }));
+    await assert.rejects(journal.admit(original, buyer), /Cart context unavailable/);
+    await assert.rejects(journal.admit(fresh, buyer), /Cart context unavailable/);
+    assert.equal((await journal.exportPrivacySubject(customerId, operator)).length, 1);
+
+    if (phase === "reconcile-held-erase") {
+      assert.equal(await journal.setPrivacyHold(customerId, operationId, held.revision - 1, false, operator), false);
+      assert.equal(await journal.setPrivacyHold(customerId, operationId, held.revision, false, operator), true);
+      const released = await operationRow();
+      assert.equal(released.state, "retired");
+      assert.equal(released.privacy_hold, false);
+      assert.equal(released.command_bytes, null);
+      assert.equal(released.customer_id, null);
+      assert.equal(released.original_command_uuid, command.command_id);
+      assert.deepEqual(await journal.exportPrivacySubject(customerId, operator), []);
+      await assert.rejects(journal.admit(original, buyer), /Cart context unavailable/);
+      await assert.rejects(journal.admit(fresh, buyer), /Cart context unavailable/);
+    }
+    console.log("RIFARE_RESTORE_CURRENT_HOLD_RESULT=" + phase);
+    return;
+  }
   if (phase !== "reconcile") throw new Error("Unknown database restore fixture phase");
 
   const refusal = JSON.parse(process.env.RIFARE_JOURNAL_RESTORE_REFUSAL ?? "");
