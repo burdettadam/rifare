@@ -30,6 +30,25 @@ authority qualification requires the provider worker's delegated-use HTTPS
 endpoint and enrolled caller. See the [staging record](MEDUSA-HTTPS-STAGING-01.md)
 and [qualification boundaries](../../docs/QUALIFICATION.md) for release status.
 
+### Restore of a current privacy hold
+
+The disposable PostgreSQL rehearsal at `c81c2a6` took a logical backup before
+the privacy owner applied a hold and erased the synthetic customer at the
+source. On the fresh restore, the verifier reapplied that known hold before
+reconciling current erasure. Repeating reconciliation preserved the held
+command bytes for authorized export and kept the operation retired. Both
+the original and a fresh command were refused.
+
+The restored journal refused release at a stale revision. Release at the
+current revision minimized the customer and command fields, removed them
+from the subject export and kept the original command ID refused. The same
+customer still could not start a fresh original. The rehearsal used the
+existing owner-scoped service with a known current hold, synthetic records
+and two disposable databases. The standalone build and all 165 local
+development checks passed. Both databases, the backup and the temporary
+containers were retired. A receiving operator still needs current hold
+records from outside the backup and independent hosted qualification.
+
 ### Current compiled payment and order recovery
 
 At `c4e2ccd`, the compiled Medusa build passed 27 native payment-outcome
