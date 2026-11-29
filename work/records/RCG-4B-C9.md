@@ -386,3 +386,22 @@ Both independent source reviews cleared the change. The initial attempts used
 the wrong Windows OpenSSL executable. Re-running with the Git OpenSSL executable
 passed. All four fixture databases and their processes were retired. The primary
 checkout was the sole writer, with zero linked worktrees.
+
+### Server-owned managed approval run
+
+A credential-owning service can run proof, FINALIZE and signed approval receipt
+verification for an already-verified original in one call. It supplies the
+signer explicitly. Once a proof is retained, a repeat run refuses before further
+signing or provider traffic. The caller can recover an interrupted original
+through its existing recovery path. Signer exclusivity remains session-local.
+
+At `d4e0cd0`, the standalone build, 164 development tests and 17 compiled
+continuation groups passed. The synthetic mTLS test observed one proof and
+FINALIZE and the correlated signed receipt. A foreign customer could neither
+sign nor contact the peer. After a lost FINALIZE acknowledgement, the runner
+closed, refused a repeat and the shopper's check recovered the original result
+and receipt. No second proof or FINALIZE was sent. Both independent source
+reviews cleared the change. The disposable database and TLS peer were retired.
+The Rifare primary checkout was the sole writer with
+zero linked worktrees. The real credential owner still needs to supply and
+invoke the signer against the enrolled provider.

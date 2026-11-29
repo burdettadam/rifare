@@ -42,6 +42,15 @@ rechecks native currentness before preparing the proof. Signing is serialized
 within each session. Separate sessions can reach the signer before native proof
 preparation commits. The native journal selects one proof for dispatch.
 
+The credential-owning service can call `runShopCheckoutApproval(scope,
+commandId, context, sign)` once an original request is verified. It obtains the
+original-bound challenge, uses the supplied signer and the native proof and
+FINALIZE claims, then verifies the signed receipt for a PERMIT. It returns the
+original ID and recorded approval or decline status. An interruption ends the
+run. Once a proof is retained, another run refuses before signing or provider
+I/O. Use the original's recovery path for an uncertain dispatch. The credential
+owner supplies the signer and initiates the call on the server.
+
 `openContinuationRecovery(commandId, context, transport, requestVerifier,
 receiptVerifier)` adds access to retained proof, final-decision and receipt
 recovery. It does not make first-dispatch actions available. Recovering a
