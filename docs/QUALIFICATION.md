@@ -117,10 +117,25 @@ native run at that revision reached 15 continuation checks before
 failing a request observation time check. The `7a92d90` run passed all
 19 continuation checks with synthetic mTLS, including lost proof and
 FINALIZE acknowledgement recovery. Its separate payment suite passed
-four checks before a request currentness refusal. The Linux payment
-suite remains incomplete and the two refusals require diagnosis.
-All disposable databases, containers, and build mounts were retired.
-The pinned Protocol fixture stayed in its existing local custody.
+five checks before a request currentness refusal. All disposable
+databases, containers, and build mounts were retired. The pinned
+Protocol fixture stayed in its existing local custody.
+
+The Linux reruns exposed a separate signer deadline test that compared
+a relative timer callback against the wall clock. The verifier now
+checks elapsed time using a monotonic clock and requires at least one
+second of signing time in the fixture. Runtime code is unchanged.
+Independent regression review identified the minimum-window check.
+
+The exact `6a42540` standalone build passed all 19 continuation checks
+and 29 historical payment checks on Linux amd64 with PostgreSQL 16.14.
+This covered lost proof and FINALIZE acknowledgements, concurrent payment
+observation, deferred commit, fresh-process recovery, and privacy
+refusals. A preceding rerun passed all 29 payment checks on `9fa7ef1`.
+Other attempts stopped at different currentness guards. The diagnostic
+sampling captured no backward PostgreSQL clock step, so the cause of
+those intermittent refusals remains unresolved. All disposable containers
+and temporary mounts were retired.
 
 At `dec6464`, `npm audit --omit=dev --json` for the standalone server
 received HTTP 200 from the public npm advisories endpoint, exited 0,

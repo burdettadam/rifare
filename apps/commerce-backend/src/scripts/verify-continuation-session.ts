@@ -217,17 +217,24 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       let release!: () => void;
       const held = new Promise<void>(resolve => { release = resolve; });
       let signal: AbortSignal | undefined, requestBytes: Uint8Array | undefined, fallback = false;
+      let signerStartedAt = 0, remainingAtHandoff = 0;
       const returnedProof = Buffer.from(proof);
       const failSafe = setTimeout(() => { fallback = true; joined.close(); release(); }, 8000);
       try {
         await assert.rejects(joined.prepareManagedProof(async (input, abort) => {
           requestBytes = input.compactRequest; signal = abort;
+          assert.equal(input.expiresAt, before.request_expires_at.getTime());
+          remainingAtHandoff = input.expiresAt - Date.now();
+          signerStartedAt = performance.now();
           await held;
           return returnedProof;
         }), /NATIVE_CONTINUATION_UNAVAILABLE/);
         assert.equal(fallback, false);
         assert.equal(signal?.aborted, true);
-        assert.ok(Date.now() >= before.request_expires_at.getTime());
+        // The timer waits in elapsed time. Wall time can shift before the callback.
+        assert.ok(signerStartedAt > 0 && remainingAtHandoff >= 1_000, "Fixture needs at least one second of signing time");
+        assert.ok(performance.now() - signerStartedAt >= remainingAtHandoff - 100,
+          "Signer was canceled more than 100 ms before the expected deadline");
         assert.ok(requestBytes?.every(byte => byte === 0));
         assert.deepEqual(returnedProof, proof, "The caller waited for late proof bytes");
       } finally { clearTimeout(failSafe); joined.close(); release(); }
