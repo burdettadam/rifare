@@ -340,3 +340,17 @@ Reading the region from Medusa in the fixture resolved the compile error.
 Both independent reviews cleared the scoped change. The three disposable
 databases and browser were retired. The primary checkout was the sole writer,
 with zero linked worktrees.
+
+### Fresh checkout review after a decline
+
+A decline for the matching original clears the tab's pending selection. The
+shopper can then review the current cart and confirm a new request. The
+decline remains in the native journal.
+
+Chrome verified that pending, recorded and mismatched responses preserve
+recovery. A matching simulated decline cleared the old selection. Review
+issued a fresh ID, and the approval request was sent only on a separate
+explicit click. The standalone build, 164 development tests and 50 compiled
+HTTP checks passed. Both independent reviews cleared this browser change.
+The disposable browser and database were retired. The Rifare primary checkout
+was the sole writer, with zero linked worktrees.
