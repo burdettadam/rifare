@@ -156,3 +156,14 @@ Next connect supported ElevenID identity/trust/delegation evidence to the exact
 current Medusa customer/merchant/cart and approved effect, preserving original
 operation identity and unknown-outcome recovery. Reconsider the public commerce
 holds only after that integration is implemented and qualified.
+
+## Hosted discovery preflight
+
+The compiled adapter at `23be43d` consumed public OIDC discovery from a
+candidate shared project and prepared a valid authorization URL using a
+dummy client. The issuer, endpoint origin, callback, PKCE challenge, and
+pending state matched the adapter's expectations. Public JWKS included an
+ES256 key. The provider owner still needs to confirm the selected project
+and client registration. Hosted consent, token exchange, storefront token
+delivery, and customer association remain open. See the
+[hosted prerequisites](../../docs/EXTERNAL-CUSTOMER-IDENTITY.md#hosted-provider-prerequisites).

@@ -105,6 +105,21 @@ identity/delegation-to-current-Medusa-operation binding is still required.
 
 ## Hosted provider prerequisites
 
+The November 29, 2026 UTC preflight observed live OIDC discovery on a
+candidate shared Supabase project. Its issuer and HTTPS endpoint origins
+matched, it advertised S256 and `client_secret_post`, and its public
+JWKS exposed an ES256 key. Rifare's compiled adapter at `23be43d`
+accepted that metadata and generated an authorization URL with the exact
+synthetic callback, PKCE S256, and a 300-second pending state. The
+preflight used a dummy client and stopped before authorization.
+
+The provider owner must confirm the selected issuer and the Rifare client's
+registration. Record the exact deployed callback, registered token-endpoint
+auth method, and signing algorithm through the provider handoff. Keep the
+client secret in its existing custody. Once the staging hostname is known,
+observe real login and consent, verify the callback against that client,
+and confirm the native customer association and commerce holds.
+
 Supabase's [OAuth Server setup](https://supabase.com/docs/guides/auth/oauth-server/getting-started)
 currently labels the server beta. A real integration needs OAuth Server enabled,
 asymmetric signing, separate clients for Rifare and ElevenID/environments, and an
