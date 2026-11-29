@@ -26,7 +26,19 @@ existing native effects stayed unchanged during these operations and that
 payment-attempt markers remained present or absent as recorded at each
 boundary. All 48 disposable databases were retired. No login-capable
 execution roles remained. This evidence covers the named local states.
-Physical durability, the broader C12 fault qualification, and connected
+
+On the same compiled application, the local run at `a537325` also exercised
+two deliberate privacy faults on fresh restores. PostgreSQL refused removal
+of the original order fingerprint and of the recorded payment-attempt
+timestamp. Unmodified restores from the same backups passed privacy erasure.
+The 26 native claim checks passed, including the concurrent claim that
+issued exactly one worker and restart recovery that refused a second
+dispatch. A stale completion resumed after worker revocation and recovery,
+then failed before any write to the 31 inspected commerce tables or any
+payment-provider call. All eight databases from these checks were retired
+and no execution role retained login.
+
+Physical durability, broader C12 qualification, and connected
 payment-provider acceptance remain open.
 
 Before release, resolve actual native findings and qualify the real provider
