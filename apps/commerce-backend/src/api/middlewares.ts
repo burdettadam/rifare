@@ -32,5 +32,7 @@ export default defineMiddlewares({
   { matcher: "/shop/account/cart/delivery", methods: ["GET", "POST"], middlewares: [shopAccountAuth] },
   { matcher: "/shop/account/cart/shipping", methods: ["GET", "POST"], middlewares: [shopAccountAuth] },
   { matcher: "/shop/account/cart/claim", methods: ["POST"], middlewares: [shopAccountAuth] },
-  { matcher: "/shop/account/cart/checkout-preview", methods: ["POST"], middlewares: [shopAccountAuth] }],
+  { matcher: "/shop/account/cart/checkout-preview", methods: ["POST"], middlewares: [shopAccountAuth] },
+  { matcher: "/shop/account/cart/approval", methods: ["POST"], middlewares: [shopAccountAuth] },
+  { matcher: "/shop/account/cart/approval/recover", methods: ["POST"], middlewares: [shopAccountAuth] }],
 });

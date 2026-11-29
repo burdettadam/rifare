@@ -74,6 +74,23 @@ later than provider recorded time, which cannot exceed native observation time.
 Provider recorded time follows proof receive time; expiry remains within the Flow.
 Signed historical ACTIVE status is not a live revocation lookup or execution permit.
 
+## Storefront approval entry
+
+The signed-in storefront can submit the exact reviewed cart to
+`POST /shop/account/cart/approval` with `cart_id`, `command_id`, `expires_at`
+and `preview_proof`. Rifare checks the current account and cart and binds the
+original before first dispatch. A preview that expires during admission or TLS
+cannot send START. An original with an uncertain response can be resumed by
+`POST /shop/account/cart/approval/recover` using only its `command_id`.
+Rifare checks the current owner and recovers the retained provider correlation.
+
+Both routes require a server-owned `rifareShopCheckoutAuthority` resolver.
+Rifare has no default registration. Deployment must supply the customer-to-grant
+mapping and a matching enrolled transport and pinned request verifier. The
+responses expose the original ID and `awaiting_approval` or
+`recovery_required`. A signed request remains server-held, and initiating it
+grants no payment or order permission.
+
 ## Persistence and privacy
 
 Generated migration `20261123121939` adds sixteen nullable continuation columns.

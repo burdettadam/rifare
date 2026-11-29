@@ -607,6 +607,15 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal(preview.value.currency, "usd");
     const { command_id, expires_at, preview_proof } = preview.value;
     const reviewed = { command_id, expires_at, preview_proof };
+    const approvalPath = shopCartPath + "/approval";
+    const approval = await request(approvalPath, { method: "POST", cookie: shopCookie,
+      body: { cart_id: accountCart.id, ...reviewed } });
+    assert.equal(approval.status, 503);
+    assert.equal(approval.headers.get("cache-control"), "no-store");
+    assert.deepEqual(approval.value, { state: "cart_unavailable" });
+    assert.equal((await request(approvalPath, { method: "POST", body: { cart_id: accountCart.id, ...reviewed } })).status, 401);
+    assert.equal((await request(approvalPath + "/recover", { method: "POST", cookie: shopCookie, body: { command_id } })).status, 503);
+    checks.push("shop-approval-requires-a-server-owned-authority-binding");
     assert.deepEqual((await checkoutPreview(reviewed)).value, preview.value);
     assert.equal((await checkoutPreview(reviewed, freshSetup)).status, 403);
     assert.equal((await checkoutPreview(reviewed, shopCookie, "omit")).status, 403);

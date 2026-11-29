@@ -298,6 +298,18 @@ test('PUBLIC-WIRE-NATIVE-REFUSAL sends zero bytes when native admission fails', 
   assert.equal(peer.applicationBytes, 0);
 }));
 
+test('PUBLIC-WIRE-NATIVE-DEADLINE sends zero bytes when successful admission outlasts the deadline', () => fixture(async (client, peer) => {
+  const deadline = Date.now() + 200;
+  let admitted = false;
+  await assert.rejects(client.startAfterAdmission(original.request, async () => {
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, deadline - Date.now()) + 10));
+    admitted = true;
+  }, () => {}, undefined, deadline), /PUBLIC_USE_GUARD_DENIED/);
+  assert.equal(admitted, true);
+  assert.equal(peer.requests.length, 0);
+  assert.equal(peer.applicationBytes, 0);
+}));
+
 test('PUBLIC-WIRE-NATIVE-CLOSE cannot resume transmission after closing during admission', () => fixture(async (client, peer) => {
   let entered!: () => void, proceed!: () => void;
   const entry = new Promise<void>(resolve => { entered = resolve; });

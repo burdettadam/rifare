@@ -51,6 +51,7 @@ type Merchant = NonNullable<ReturnType<typeof cartContextConfig>>;
 type AuthorityStartBinding = {
   descriptor: Uint8Array;
   validate(start: ReturnType<typeof nativeAuthorityStart>, commandId: string): void;
+  checkAdmissionTime?(): void;
 };
 type JournalRow = ExecutionRow & {
   id: string; original_command_uuid: string; state: string; revision: number;
@@ -111,8 +112,8 @@ export default class OperationJournalService {
   }
 
   async openVerifiedAuthoritySession(input: Uint8Array, descriptor: Uint8Array, context: AdmissionContext,
-    transport: unknown, verifier: unknown) {
-    return openVerifiedAuthoritySession(this, input, descriptor, context, transport, verifier);
+    transport: unknown, verifier: unknown, startBefore?: number) {
+    return openVerifiedAuthoritySession(this, input, descriptor, context, transport, verifier, startBefore);
   }
 
   async openVerifiedAuthorityRecovery(commandId: string, context: AdmissionContext, transport: unknown, verifier: unknown) {
@@ -931,6 +932,7 @@ export default class OperationJournalService {
           // The sender's synchronous transport preflight runs before any row
           // can retain a START ticket or a provider request.
           if (authorityStart) binding!.validate(authorityStart, command.command_id);
+          binding?.checkAdmissionTime?.();
           const [created] = await tx(operations).insert({
             ...subject,
             id: "rifop_" + randomUUID(),
@@ -953,6 +955,7 @@ export default class OperationJournalService {
             }),
           }).onConflict("original_command_uuid").ignore().returning(statusColumns);
           if (!created) throw conflict();
+          binding?.checkAdmissionTime?.();
           return { operation: statusOf(created), created: true, authorityStart };
         }, { isolationLevel: "serializable" });
       } catch (error) {

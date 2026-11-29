@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createCartWorkflow, createProductsWorkflow, createRegionsWorkflow,
-  createSalesChannelsWorkflow, updateStoresWorkflow } from "@medusajs/medusa/core-flows";
+import { createApiKeysWorkflow, createCartWorkflow, createProductsWorkflow, createRegionsWorkflow,
+  createSalesChannelsWorkflow, linkSalesChannelsToApiKeyWorkflow, updateStoresWorkflow } from "@medusajs/medusa/core-flows";
 import { configure } from "safe-stable-stringify";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,6 +14,9 @@ import { authorityAdapters } from "../modules/operation-journal/authority-sender
 import { readLockedCartFacts } from "../modules/operation-journal/cart-facts";
 import { operationJournalModule } from "../modules/operation-journal";
 import type OperationJournalService from "../modules/operation-journal/service";
+import { prepareShopCheckout } from "../storefront/checkout-preview";
+import { recoverCheckoutApproval, shopCheckoutAuthority, startCheckoutApproval,
+  type ShopCheckoutAuthorityResolver } from "../storefront/checkout-approval";
 
 /** Disposable native journal/cryptography tests. No deployed keys or providers. */
 export default async function verifyRequestRetention({ container }: ExecArgs) {
@@ -346,6 +350,108 @@ export default async function verifyRequestRetention({ container }: ExecArgs) {
       await assert.rejects(session.verifyRequest(challenge));
       assert.equal(peer.requests.filter((request: any) => request.method === "POST" && JSON.parse(request.raw.toString()).command === "START_USE").length, 1);
       assert.equal(peer.requests.filter((request: any) => request.method === "GET").length, 3);
+      await check("C7-SHOP-APPROVAL-EXPIRY delayed admission cannot send a START past the preview deadline", async () => {
+        for (const deferred of [false, true]) {
+          const delayed = await makeOriginal(false);
+          await postgres.raw(`create function public.c7_delay_preview_admission() returns trigger language plpgsql as $$ begin
+            if new.original_command_uuid = '${delayed.command.command_id}' then perform pg_sleep(1.5); end if;
+            return new; end $$`);
+          const timing = deferred ? "constraint trigger c7_preview_admission after insert on rifare_operation deferrable initially deferred" :
+            "trigger c7_preview_admission before insert on rifare_operation";
+          await postgres.raw(`create ${timing} for each row execute function public.c7_delay_preview_admission()`);
+          const before = peer.requests.length;
+          try {
+            const opening = journal.openVerifiedAuthoritySession(bytes(delayed.command), descriptor, context, transport, selected, Date.now() + 1000);
+            if (deferred) {
+              const expired = await opening;
+              try { await assert.rejects(expired.start(), /Checkout preview expired/); }
+              finally { expired.close(); }
+              assert.equal((await delayed.row()).start_claimed_at, null);
+            } else {
+              await assert.rejects(opening, /Checkout preview expired/);
+              assert.equal(await delayed.row(), undefined);
+            }
+            assert.equal(peer.requests.length, before);
+          } finally {
+            await postgres.raw("drop trigger c7_preview_admission on rifare_operation; drop function public.c7_delay_preview_admission()");
+          }
+        }
+      });
+      await check("C7-SHOP-APPROVAL a lost START response recovers through the same owned original", async () => {
+        const carts = container.resolve(Modules.CART);
+        const cart = await carts.createCarts({ customer_id: customer.id, region_id: regions[0].id,
+          sales_channel_id: channels[0].id, currency_code: "usd" });
+        await carts.addLineItems({ cart_id: cart.id, title: "Synthetic download", quantity: 1,
+          unit_price: 12.34, requires_shipping: false });
+        const { result: [publishable] } = await createApiKeysWorkflow(container).run({ input: { api_keys: [
+          { title: "C7 shop " + suffix, type: "publishable", created_by: "rifare-local-verification" },
+        ] } });
+        await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: publishable.id, add: [channels[0].id] } });
+        const settings = { RIFARE_SHOP_CART_REGION_ID: regions[0].id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: channels[0].id,
+          RIFARE_CATALOG_PUBLISHABLE_KEY: publishable.token };
+        const previous = Object.entries(settings).map(([name]) => [name, process.env[name]] as const);
+        Object.assign(process.env, settings);
+        try {
+          const origin = new URL(process.env.RIFARE_WEB_ORIGIN!).origin;
+          const selection: Parameters<ShopCheckoutAuthorityResolver>[0][] = [];
+          const resolver: ShopCheckoutAuthorityResolver = async input => {
+            selection.push(input);
+            return { descriptor, transport, verifier: selected };
+          };
+          const request = (body: object, binding?: ShopCheckoutAuthorityResolver, requestOrigin = origin) => ({
+            body, headers: { origin: requestOrigin }, query: {}, auth_context: { ...context.actor, auth_provider: "external-oidc" },
+            scope: { resolve: (name: string) => name === shopCheckoutAuthority ? binding : container.resolve(name) },
+          } as unknown as AuthenticatedMedusaRequest);
+          const call = async (handler: typeof startCheckoutApproval, req: AuthenticatedMedusaRequest) => {
+            const result: { status?: number; body?: unknown } = {};
+            const response = {
+              setHeader: () => response,
+              status: (status: number) => { result.status = status; return response; },
+              json: (body: unknown) => { result.body = body; return response; },
+            };
+            await handler(req, response as unknown as MedusaResponse);
+            return result;
+          };
+          const { preview } = await prepareShopCheckout(request({}), cart.id, {
+            customer: customer.id, region: regions[0].id, channel: channels[0].id,
+          });
+          const { command_id, expires_at, preview_proof } = preview;
+          const reviewed = { cart_id: cart.id, command_id, expires_at, preview_proof };
+          const row = () => postgres("rifare_operation").where({ original_command_uuid: command_id }).first();
+          const before = peer.requests.length;
+          assert.equal((await call(startCheckoutApproval, request(reviewed))).status, 503);
+          assert.equal((await call(startCheckoutApproval, request(reviewed, resolver, "https://elsewhere.invalid"))).status, 403);
+          assert.equal((await call(startCheckoutApproval, request({ ...reviewed, descriptor: "synthetic" }, resolver))).status, 403);
+          assert.equal((await call(startCheckoutApproval, request({ ...reviewed, expires_at: Date.now() - 1 }, resolver))).status, 409);
+          assert.equal(selection.length, 0);
+          assert.equal((await call(startCheckoutApproval, request(reviewed, async () => ({ descriptor, transport, verifier })))).status, 503);
+          assert.equal(await row(), undefined);
+          assert.equal(peer.requests.length, before);
+          const response = { status: 202, body: { state: "recovery_required", command_id } };
+          assert.deepEqual(await call(startCheckoutApproval, request(reviewed, resolver)), response);
+          assert.deepEqual(await call(startCheckoutApproval, request(reviewed, resolver)), response);
+          assert.equal((await row()).request_bytes, null);
+          const otherCustomer = await customers.createCustomers({ email: "other-c7-" + suffix + "@example.invalid", has_account: true });
+          const otherIdentity = await auth.createAuthIdentities({ app_metadata: { customer_id: otherCustomer.id } });
+          const foreign = request({ command_id }, resolver);
+          foreign.auth_context = { ...foreign.auth_context, actor_id: otherCustomer.id, auth_identity_id: otherIdentity.id };
+          assert.equal((await call(recoverCheckoutApproval, foreign)).status, 403);
+          assert.equal(selection.length, 2);
+          assert.deepEqual(await call(recoverCheckoutApproval, request({ command_id }, resolver)),
+            { status: 202, body: { state: "awaiting_approval", command_id } });
+          assert.equal((await row()).request_bytes, compact);
+          assert.deepEqual(selection[0], { actor: context.actor, commandId: command_id, cartId: cart.id, channel: channels[0].id });
+          assert.deepEqual(selection.at(-1), { actor: context.actor, commandId: command_id, channel: channels[0].id,
+            correlation: (await journal.prepareRecovery(command_id, context)).authority_start?.correlation });
+          assert.deepEqual(peer.requests.slice(before).map((entry: any) =>
+            entry.method === "GET" ? "GET" : JSON.parse(entry.raw.toString()).command), ["START_USE", "RECOVER_RESULT", "GET"]);
+        } finally {
+          for (const [name, value] of previous) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+          }
+        }
+      });
     } finally { first?.close(); session?.close(); other?.close(); selected.close(); transport.close(); await peer.close(); }
   });
   await check("C7-NATIVE-PRIVACY holds export exact request while erasure and hold release minimize it", async () => {
