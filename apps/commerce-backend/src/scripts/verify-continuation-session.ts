@@ -94,7 +94,7 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       client, fixture.requestVerifier, fixture.verifier);
     const assertRecoveryOnly = (value: object) => {
       assert.equal((value as { recovery_only?: boolean }).recovery_only, true);
-      for (const action of ["start", "prepareProof", "submitProof", "prepareFinalization", "finalize"]) {
+      for (const action of ["start", "prepareProof", "prepareManagedProof", "submitProof", "prepareFinalization", "finalize"]) {
         assert.equal(action in value, false, "Recovery exposed " + action);
       }
     };
@@ -154,7 +154,12 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       let pendingSession: any;
       try {
         const openPending = () => fixture.journal.openContinuationSession(bytes(pending.command), bytes(pending.descriptor), fixture.context, client, selected, fixture.verifier);
-        pendingSession = await openPending(); await pendingSession.prepareProof(proof); pendingSession.close(); selected.close();
+        pendingSession = await openPending();
+        const input = Buffer.from(proof), prepared = pendingSession.prepareProof(input);
+        input.fill(0);
+        await prepared;
+        assert.equal((await pending.row()).proof_digest, proofDigest);
+        pendingSession.close(); selected.close();
         pendingSession = await fixture.journal.openContinuationRecovery(pending.command.command_id, fixture.context, client, selected, fixture.verifier);
         assertRecoveryOnly(pendingSession);
         const bound = await pendingSession.recover();
@@ -164,9 +169,59 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         assert.equal(requests.length, count, "unclaimed recovery emitted proof HTTP bytes"); assert.equal(applicationBytes, plaintext); assert.deepEqual(await pending.row(), before);
       } finally { pendingSession?.close(); selected.close(); original = main; }
     });
-    await check("proof-snapshot-native-context-and-post-TLS-dispatch", async () => {
-      const input = Buffer.from(proof), pending = session.prepareProof(input); input.fill(0); handle = await pending;
+    await check("managed-signer-close-aborts-handoff-and-keeps-the-original-unclaimed", async () => {
+      const joined = await fixture.journal.openRetainedContinuation(original.command.command_id, fixture.context, client,
+        fixture.requestVerifier, fixture.verifier);
+      const before = await original.row(), count = requests.length;
+      let entered!: () => void, release!: () => void;
+      const ready = new Promise<void>(resolve => { entered = resolve; });
+      const held = new Promise<void>(resolve => { release = resolve; });
+      let requestBytes: Uint8Array | undefined, signal: AbortSignal | undefined;
+      const returnedProof = Buffer.from(proof);
+      const pending = joined.prepareManagedProof(async (input, abort) => {
+        requestBytes = input.compactRequest; signal = abort; entered();
+        await held;
+        return returnedProof;
+      });
+      const rejected = assert.rejects(pending, /NATIVE_CONTINUATION_UNAVAILABLE/);
+      try {
+        await Promise.race([ready, pending]);
+        assert.equal(Buffer.from(requestBytes!).toString(), before.request_bytes);
+        let called = false;
+        await assert.rejects(joined.prepareManagedProof(async () => { called = true; return proof; }));
+        assert.equal(called, false);
+        joined.close();
+        assert.equal(signal!.aborted, true);
+        assert.ok(requestBytes!.every(byte => byte === 0));
+      } finally {
+        joined.close(); release();
+      }
+      await rejected;
+      assert.ok(returnedProof.every(byte => byte === 0));
+      assert.equal(requests.length, count);
+      assert.deepEqual(await original.row(), before);
+    });
+    await check("managed-signer-uses-exact-request-and-post-TLS-proof-admission", async () => {
+      const retained = await original.row();
+      let handedOff: Uint8Array | undefined;
+      const returnedProof = Buffer.from(proof);
+      handle = await session.prepareManagedProof(async (input: { commandId: string; requestDigest: string;
+        expiresAt: number; compactRequest: Uint8Array }, signal: AbortSignal) => {
+        assert.equal(input.commandId, original.command.command_id);
+        assert.equal(input.requestDigest, retained.request_digest);
+        assert.equal(input.expiresAt, retained.request_expires_at.getTime());
+        assert.equal(signal.aborted, false);
+        assert.deepEqual(Object.keys(input), ["commandId", "requestDigest", "expiresAt"]);
+        handedOff = input.compactRequest;
+        assert.equal(Buffer.from(handedOff).toString(), retained.request_bytes);
+        return returnedProof;
+      });
+      assert.ok(handedOff?.every(byte => byte === 0));
+      assert.ok(returnedProof.every(byte => byte === 0));
       const before = await original.row(); assert.equal(before.proof_digest, proofDigest); assert.equal(before.proof_claimed_at, null);
+      let called = false;
+      await assert.rejects(session.prepareManagedProof(async () => { called = true; return proof; }));
+      assert.equal(called, false);
       const observed = await session.submitProof(handle, challenge); assert.equal(observed.presentation_verified, false);
       assert.equal(observed.execution_authorized, false); assert.equal(proofCalls, 1); assert.ok((await original.row()).proof_claimed_at);
       const sent = requests.find(request => request.path.endsWith("/submit"))!; assert.equal(sent.tls, true);
