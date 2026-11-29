@@ -6,6 +6,7 @@ import { cartContextConfig } from "../config/local-commerce";
 import { operationJournalModule } from "../modules/operation-journal";
 import { authorityAdapters } from "../modules/operation-journal/authority-assets";
 import { parseNativeAuthorityDescriptor } from "../modules/operation-journal/authority-start";
+import type { ManagedProofSigner } from "../modules/operation-journal/continuation-session";
 import type OperationJournalService from "../modules/operation-journal/service";
 
 type Context = Parameters<OperationJournalService["admit"]>[1];
@@ -121,16 +122,37 @@ export async function shopAuthorityResolver(scope: Scope): Promise<ShopCheckoutA
 }
 
 /** For a server-owned proof consumer with verified native customer context. */
-export async function openShopCheckoutContinuation(scope: Scope, commandId: string, context: Context) {
+export async function openShopCheckoutContinuation(scope: Scope, commandId: string, context: Context, firstProofOnly = false) {
   const actor = Object.freeze({ ...context.actor });
   const salesChannelIds = [...context.salesChannelIds];
   const captured: Context = { actor, salesChannelIds };
   const journal = scope.resolve<OperationJournalService>(operationJournalModule);
-  const { authority_start, request_retained } = await journal.prepareRecovery(commandId, captured);
+  const { authority_start, request_retained, proof_retained } = await journal.prepareRecovery(commandId, captured);
+  if (salesChannelIds.length !== 1 || !authority_start?.correlation || !request_retained ||
+      (firstProofOnly && proof_retained)) throw invalid();
   const resolve = await shopAuthorityResolver(scope);
-  if (!resolve || salesChannelIds.length !== 1 || !authority_start?.correlation || !request_retained) throw invalid();
+  if (!resolve) throw invalid();
   const binding = await resolve(Object.freeze({ actor, commandId, channel: salesChannelIds[0],
     correlation: authority_start.correlation }));
   if (!binding?.receiptVerifier) throw invalid();
   return journal.openRetainedContinuation(commandId, captured, binding.transport, binding.verifier, binding.receiptVerifier);
+}
+
+/** The server's credential owner initiates this evidence-only continuation. */
+export async function runShopCheckoutApproval(scope: Scope, commandId: string, context: Context, sign: ManagedProofSigner) {
+  if (typeof sign !== "function") throw invalid();
+  const session = await openShopCheckoutContinuation(scope, commandId, context, true);
+  try {
+    const challenge = await session.recover();
+    const proof = await session.prepareManagedProof(sign);
+    await session.submitProof(proof, challenge);
+    const final = await session.finalize(await session.prepareFinalization());
+    if (final.decision === "PERMIT") {
+      await session.recoverReceipt();
+      return { command_id: commandId, state: "approval_recorded" as const };
+    }
+    return { command_id: commandId, state: "approval_declined" as const };
+  } finally {
+    session.close();
+  }
 }
