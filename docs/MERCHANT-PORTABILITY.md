@@ -1,4 +1,10 @@
-# Merchant export and paused import
+# Merchant portability
+
+For the current application, start with
+[Medusa business transfer readiness](#medusa-business-transfer-readiness).
+The SQLite material below records the retired diagnostic implementation.
+
+## Historical SQLite export and paused import
 
 M07-G07 adds a server-local, owner-authorized merchant transfer API in
 `packages/commerce/merchant-portability.mts`. It exports one tenant/store from an
@@ -171,11 +177,39 @@ transfer contract, a rehearsal, and an acceptance decision.
 | ElevenID trust and delegated authority | Disclose the continuing subscription and the provider responsibilities. Activate the destination's authorized trust and delegation bindings through ElevenID, then prove status and revocation before protected commerce resumes. |
 | Connected commerce accounts | Inventory provider accounts and on-call contacts. Obtain the required account transfer or separately provision destination access. Reconcile the original provider outcomes before enabling destination execution. |
 
+### Receiving-operator rehearsal
+
+1. Agree on the destination host, operator, allowed ingress, and the source
+   commit and dependency lock to rehearse. Bring up the compiled Medusa
+   application on an isolated PostgreSQL database using the
+   [HTTPS staging profile](DEVELOPMENT.md#https-staging-candidate).
+2. Take a logical backup from the paused synthetic source and restore it to a
+   fresh destination. Have the receiving operator run migrations, sign in to
+   Admin over HTTPS, and verify anonymous access is refused. Keep application
+   session secrets and the journal privacy key in approved custody.
+3. Reconcile current erasures, holds and uninstall state from outside the
+   backup. Apply the exported refusal identities through the journal's
+   authorized privacy owner. Verify reconciliation and replay refusal before
+   opening the destination to users or workers.
+4. Record the source and destination application revisions, backup digest,
+   migration results, reconciliation results and approvals. Rehearse switching
+   traffic back to the paused source. Resolve unknown payment and fulfillment
+   outcomes before any traffic cutover can enable those effects.
+
 Acceptance requires an independently operated target rehearsal with a receiving
 operator, authorized merchant and evaluator workflows, evidence of usage and
 retention, and an exercised rollback and support handover. The current evidence
-covers a synthetic local restore. A connected delegated purchase, production
-cutover and buyer operation remain open.
+covers a synthetic local restore and operator sign-in through a loopback HTTPS
+proxy before and after restore. A connected delegated purchase, deployed
+rollback and independently operated buyer rehearsal remain open.
+
+At development `1af53ea`, a separate disposable PostgreSQL rehearsal exercised
+refusal transfer after a synthetic payment provider returned but before a payment
+row was committed. The existing database reconciled the record without changing
+its original attempt timestamp. A fresh restored receiver upgraded an older
+refusal record and accepted repeated imports idempotently. An incomplete import
+with the attempt field omitted was rejected and left no journal row. The transfer
+left zero login-capable execution roles and granted no new execution permission.
 
 See the [operation journal work record](../work/records/COMMERCE-OPERATION-01.md),
 [identity application contract](IDENTITY-APPLICATION-CONTRACT.md) and
