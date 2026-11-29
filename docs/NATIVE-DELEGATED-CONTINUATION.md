@@ -24,6 +24,13 @@ resume the retained result by original command ID and current native account
 context. The recovery sessions expose recovery and request retrieval. The
 verified variant uses the pinned verifier and keeps verification handles private
 to that session. Currentness checks for presentation and execution still apply.
+
+`openContinuationRecovery(commandId, context, transport, requestVerifier,
+receiptVerifier)` adds access to retained proof, final-decision and receipt
+recovery. It does not make first-dispatch actions available. Recovering a
+proof requires the exact bytes for its previously claimed attempt and may
+retransmit those bytes. Final and receipt recovery use the retained final
+command. Current account, cart, origin and verification checks still apply.
 `prepareProof(exactCompactVPBytes)` captures input before awaiting and returns a
 session-private handle. It requires a current concrete C7 verification and persists
 the selected original/challenge/query/request context and compact-proof digest.
