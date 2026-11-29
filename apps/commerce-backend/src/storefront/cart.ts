@@ -3,8 +3,10 @@ export const shopCartScript = `
     const cartChannel = document.body.dataset.cartChannel;
     const cartStatus = document.querySelector("#cart-status");
     const cartLink = document.querySelector("#cart-link");
+    const accountCartLink = document.querySelector("#account-cart-link");
     const cartEnabled = Boolean(cartRegion && cartChannel);
-    const cartStorageKey = "rifare-cart:" + key + ":" + cartRegion + ":" + cartChannel;
+    const cartStorageKey = (accountCart ? "rifare-account-cart:" : "rifare-cart:") +
+      key + ":" + cartRegion + ":" + cartChannel;
     const cartFields = new URLSearchParams({
       fields: "id,region_id,sales_channel_id,completed_at,currency_code,subtotal,items.id,items.title,items.variant_title,items.quantity",
     });
@@ -12,6 +14,7 @@ export const shopCartScript = `
 
     function updateCartLink() {
       if (!cartEnabled) return;
+      accountCartLink.href = "/shop?" + new URLSearchParams({ cart: "account", offset });
       cartLink.href = "/shop?" + new URLSearchParams({ cart: "1", offset });
       cartLink.hidden = false;
     }
@@ -28,11 +31,20 @@ export const shopCartScript = `
     }
 
     async function readCart(id) {
-      const response = await storeRequest("/store/carts/" + id, cartFields);
+      const response = accountCart
+        ? await fetch("/shop/account/cart?" + new URLSearchParams({ id }), { redirect: "error" })
+        : await storeRequest("/store/carts/" + id, cartFields);
       if (response.status === 404) return;
       if (!response.ok) throw new Error();
       const { cart } = await response.json();
       return usableCart(cart, id) ? cart : undefined;
+    }
+
+    function accountCartChange(input) {
+      return fetch("/shop/account/cart", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(input), redirect: "error",
+      });
     }
 
     function cartButton(label, name, action) {
@@ -74,11 +86,16 @@ export const shopCartScript = `
           id = undefined;
         }
         const item = { variant_id: variantId, quantity: 1 };
-        const response = id
-          ? await storeRequest("/store/carts/" + id + "/line-items", cartFields, "POST", item)
-          : await storeRequest("/store/carts", cartFields, "POST", {
+        let response;
+        if (accountCart) {
+          response = await accountCartChange({ action: "add", variant_id: variantId, cart_id: id });
+        } else if (id) {
+          response = await storeRequest("/store/carts/" + id + "/line-items", cartFields, "POST", item);
+        } else {
+          response = await storeRequest("/store/carts", cartFields, "POST", {
             region_id: cartRegion, sales_channel_id: cartChannel, items: [item],
           });
+        }
         if (!response.ok) throw new Error();
         const { cart } = await response.json();
         if (!usableCart(cart, id ?? cart?.id)) throw new Error();
@@ -111,9 +128,12 @@ export const shopCartScript = `
     async function removeLine(cartId, lineId) {
       await cartAction(async () => {
         if (!/^[a-zA-Z0-9_-]{1,128}$/.test(lineId) || !await readCart(cartId)) throw new Error();
-        const response = await storeRequest("/store/carts/" + cartId + "/line-items/" + lineId, cartFields, "DELETE");
+        const response = accountCart
+          ? await accountCartChange({ action: "remove", cart_id: cartId, line_id: lineId })
+          : await storeRequest("/store/carts/" + cartId + "/line-items/" + lineId, cartFields, "DELETE");
         if (!response.ok) throw new Error();
-        const { parent: cart } = await response.json();
+        const result = await response.json();
+        const cart = accountCart ? result.cart : result.parent;
         if (!usableCart(cart, cartId)) throw new Error();
         renderCart(cart);
         sayCart("Item removed.");
@@ -121,12 +141,14 @@ export const shopCartScript = `
     }
 
     async function showCart() {
-      document.querySelector("h1").textContent = "Cart";
-      document.title = "Cart · Rifare";
+      const title = accountCart ? "Account cart" : "Cart";
+      document.querySelector("h1").textContent = title;
+      document.title = title + " · Rifare";
       const back = document.querySelector("#back");
       back.href = shopUrl(offset);
       back.hidden = false;
-      cartLink.hidden = true;
+      if (accountCart) accountCartLink.hidden = true;
+      else cartLink.hidden = true;
       status.textContent = "Loading cart…";
       try {
         const id = savedCartId();

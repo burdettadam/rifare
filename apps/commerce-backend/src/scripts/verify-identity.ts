@@ -4,8 +4,11 @@ import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID, s
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ExecArgs } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
-import { createApiKeysWorkflow } from "@medusajs/medusa/core-flows";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import {
+  createApiKeysWorkflow, createProductsWorkflow, createRegionsWorkflow,
+  createSalesChannelsWorkflow, linkSalesChannelsToApiKeyWorkflow,
+} from "@medusajs/medusa/core-flows";
 
 const origin = "http://127.0.0.1:19037";
 const issuer = "http://127.0.0.1:19036/auth/v1";
@@ -110,10 +113,25 @@ export default async function verifyIdentity({ container }: ExecArgs) {
   const { result: keys } = await createApiKeysWorkflow(container).run({ input: { api_keys: [{
     title: `Synthetic identity ${suffix}`, type: "publishable", created_by: "rifare-local-verification",
   }] } });
+  const { result: [shopChannel, otherChannel] } = await createSalesChannelsWorkflow(container).run({
+    input: { salesChannelsData: [{ name: "Identity shop" }, { name: "Other shop" }] },
+  });
+  const { result: [shopRegion] } = await createRegionsWorkflow(container).run({
+    input: { regions: [{ name: "Identity shop US", currency_code: "usd", countries: ["us"], automatic_taxes: false }] },
+  });
+  await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: keys[0].id, add: [shopChannel.id] } });
+  const { result: [shopProduct, hiddenProduct] } = await createProductsWorkflow(container).run({
+    input: { products: [shopChannel, otherChannel].map((channel, index) => ({
+      title: `Shop product ${suffix} ${index}`, status: ProductStatus.PUBLISHED, sales_channels: [{ id: channel.id }],
+      options: [{ title: "Size", values: ["One"] }],
+      variants: [{ title: "One", manage_inventory: false, options: { Size: "One" }, prices: [{ currency_code: "usd", amount: 12 }] }],
+    })) },
+  });
   const server = spawn(process.execPath, ["run.mjs", "start", "--port", "19037"], {
     cwd: process.cwd(), env: { ...process.env, NODE_ENV: "test", DISABLE_MEDUSA_ADMIN: "true", RIFARE_WEB_ORIGIN: origin,
       RIFARE_IDENTITY_PROVIDER: "synthetic-oidc", RIFARE_OIDC_ISSUER: issuer, RIFARE_OIDC_CLIENT_ID: clientId,
       RIFARE_SHOP_CUSTOMER_SIGN_IN: "true", RIFARE_CATALOG_PUBLISHABLE_KEY: keys[0].token,
+      RIFARE_SHOP_CART_REGION_ID: shopRegion.id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: shopChannel.id,
       RIFARE_OIDC_CLIENT_SECRET: clientSecret, RIFARE_OIDC_CALLBACK_URL: callback, RIFARE_OIDC_SIGNING_ALG: "RS256" },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -336,10 +354,54 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal((await request("/store/customers/me", { cookie: shopCookie })).status, 401);
     assert.equal((await request("/admin/users/me", { cookie: shopCookie })).status, 401);
     checks.push("concurrent-shop-and-api-callbacks-keep-separate-response-surfaces");
+    const shopCartPath = "/shop/account/cart";
+    const addShopItem = { action: "add", variant_id: shopProduct.variants[0].id };
+    const changeShopCart = (body: unknown, cookie?: string, requestOrigin?: string) =>
+      request(shopCartPath, { method: "POST", body, cookie, origin: requestOrigin });
+    assert.equal((await changeShopCart(addShopItem)).status, 401);
+    assert.equal((await changeShopCart(addShopItem, shopCookie, "omit")).status, 403);
+    assert.equal((await changeShopCart({ ...addShopItem, unit_price: 1 }, shopCookie)).status, 403);
+    assert.equal((await changeShopCart({ ...addShopItem, variant_id: hiddenProduct.variants[0].id }, shopCookie)).status, 403);
+    const accountCartResult = await changeShopCart(addShopItem, shopCookie);
+    assert.equal(accountCartResult.status, 200);
+    const accountCart = accountCartResult.value.cart;
+    const accountCartRead = shopCartPath + "?id=" + accountCart.id;
+    const nativeCartService = container.resolve(Modules.CART);
+    const owned = await nativeCartService.retrieveCart(accountCart.id);
+    assert.equal(owned.customer_id, customer.id);
+    assert.equal(accountCart.region_id, shopRegion.id);
+    assert.equal(accountCart.sales_channel_id, shopChannel.id);
+    assert.equal(Number(accountCart.subtotal), 12);
+    assert.equal(accountCart.items.length, 1);
+    assert.equal(accountCart.email, undefined);
+    assert.equal((await request(accountCartRead, { cookie: freshSetup })).status, 404);
+    assert.equal((await request(accountCartRead, { token: repeated.value.token })).status, 401);
+    const guestCart = await nativeCartService.createCarts({
+      region_id: shopRegion.id, sales_channel_id: shopChannel.id, currency_code: "usd",
+    });
+    assert.equal((await request(shopCartPath + "?id=" + guestCart.id, { cookie: shopCookie })).status, 404);
+    assert.equal((await changeShopCart({ ...addShopItem, cart_id: guestCart.id }, shopCookie)).status, 404);
+    const appended = await changeShopCart({ ...addShopItem, cart_id: accountCart.id }, shopCookie);
+    assert.equal(appended.status, 200);
+    assert.equal(appended.value.cart.items[0].quantity, 2);
+    assert.equal(Number(appended.value.cart.subtotal), 24);
+    const otherCart = (await changeShopCart(addShopItem, shopCookie)).value.cart;
+    const remove = { action: "remove", cart_id: accountCart.id, line_id: otherCart.items[0].id };
+    assert.equal((await changeShopCart(remove, shopCookie)).status, 404);
+    const removed = await changeShopCart({ ...remove, line_id: accountCart.items[0].id }, shopCookie);
+    assert.equal(removed.status, 200);
+    assert.equal(removed.value.cart.items.length, 0);
+    for (const operation of ["customer", "complete"]) {
+      assert.equal((await request(`/store/carts/${accountCart.id}/${operation}`, {
+        method: "POST", token: repeated.value.token, body: {},
+      })).status, 503);
+    }
+    checks.push("shop-account-cart-uses-native-owner-channel-prices-and-preserves-holds");
     const priorAccountMetadata = (await auth.retrieveAuthIdentity(customerClaims.auth_identity_id)).app_metadata;
     try {
       await auth.updateAuthIdentities({ id: customerClaims.auth_identity_id, app_metadata: { customer_id: null } });
       assert.deepEqual((await request("/shop/account", { cookie: shopCookie })).value, { state: "signed_out" });
+      assert.equal((await request(accountCartRead, { cookie: shopCookie })).status, 401);
     } finally {
       await auth.updateAuthIdentities({ id: customerClaims.auth_identity_id, app_metadata: priorAccountMetadata });
     }

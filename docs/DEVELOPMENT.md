@@ -91,6 +91,13 @@ when a catalog key and the external OIDC client are already configured.
 The [identity guide](EXTERNAL-CUSTOMER-IDENTITY.md) covers the callback,
 short-lived cookie, and provider prerequisites.
 
+Signed-in shoppers can open **Account cart** and use **Back to shop** to
+add products to their account-owned cart. The original **Cart** link opens the
+guest cart. The two views keep separate native cart identifiers. Product
+availability and prices come from Medusa in the configured region and channel.
+Account cart writes require a current sign-in. Guest-cart transfer and
+checkout remain held.
+
 ## HTTPS staging candidate
 
 The `staging-medusa` profile targets one host with Medusa and an isolated

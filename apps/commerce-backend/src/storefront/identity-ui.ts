@@ -19,6 +19,7 @@ export const shopIdentityScript = `
       signOut.hidden = state === "signed_out";
       createAccount.hidden = state !== "setup_required";
       if (state === "signed_in") accountStatus.textContent = "Signed in";
+      accountCartLink.hidden = !cartEnabled || state !== "signed_in" || params.get("cart") === "account";
       if (state === "setup_required") {
         identityStatus.textContent = "Create a Rifare customer account using your verified sign-in email.";
       }

@@ -47,6 +47,20 @@ PostgreSQL contained zero orders, payment collections, or reservations.
 The disposable database and process were retired. This covers local cart
 preparation and leaves hosted sign-in, cart association, and purchase open.
 
+The signed-in shop also supports a separate account-owned cart. It uses
+native Medusa create and line workflows. The existing-cart operations
+check current scope in the native write-lock path. A single scoped query
+returns the cart without exposing contact or payment data. The public
+guest-transfer route remains held because the installed transfer workflow
+reads the cart before acquiring its write lock.
+
+The compiled verifier passed 38 native checks, including cross-account and
+guest-cart refusal, foreign-line refusal, channel selection, native pricing,
+and the public transfer and completion holds. Chromium exercised separate
+guest and account carts, reload, removal, and inspection after an uncertain
+add response. The native database and fixture processes were retired.
+Lost initial creation acknowledgement can leave an unreferenced account cart.
+
 ## Staging profile and prior rehearsals
 
 The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs

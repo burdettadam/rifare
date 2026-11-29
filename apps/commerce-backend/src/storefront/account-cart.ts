@@ -1,0 +1,162 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { ContainerRegistrationKeys, MedusaError, Modules, remoteQueryObjectFromString } from "@medusajs/framework/utils";
+import { StepResponse } from "@medusajs/framework/workflows-sdk";
+import { addToCartWorkflow, createCartWorkflow, updateLineItemInCartWorkflow } from "@medusajs/medusa/core-flows";
+import { cartId, currentCustomer, unavailable } from "../cart-context/policy";
+
+export function shopCartConfig() {
+  const region = process.env.RIFARE_SHOP_CART_REGION_ID;
+  const channel = process.env.RIFARE_SHOP_CART_SALES_CHANNEL_ID;
+  return region && /^reg_[a-zA-Z0-9]{1,100}$/.test(region) &&
+    channel && /^sc_[a-zA-Z0-9]{1,100}$/.test(channel) ? { region, channel } : undefined;
+}
+
+const cartFields = ["id", "region_id", "sales_channel_id", "completed_at", "currency_code", "subtotal",
+  "items.id", "items.title", "items.variant_title", "items.quantity"];
+const variantId = /^variant_[a-zA-Z0-9]{1,100}$/;
+const lineId = /^cali_[a-zA-Z0-9]{1,100}$/;
+
+async function accountCartScope(req: AuthenticatedMedusaRequest) {
+  const config = shopCartConfig();
+  if (!config) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop cart unavailable");
+  const customer = req.auth_context?.auth_provider === "external-oidc" && await currentCustomer(req);
+  if (!customer) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Customer reauthentication required");
+  await req.scope.resolve(Modules.REGION).retrieveRegion(config.region, { select: ["id"] });
+  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
+  const { data } = await query.graph({
+    entity: "api_key",
+    fields: ["type", "revoked_at", "sales_channels.id"],
+    filters: { token: process.env.RIFARE_CATALOG_PUBLISHABLE_KEY },
+  }, { cache: { enable: false } });
+  if (data.length !== 1 || data[0].type !== "publishable" || data[0].revoked_at ||
+      !data[0].sales_channels?.some((entry) => entry?.id === config.channel)) throw unavailable();
+  return { ...config, customer };
+}
+
+type AccountScope = Awaited<ReturnType<typeof accountCartScope>>;
+
+function ownedCartFilters(scope: AccountScope, id: string) {
+  return { id, customer_id: scope.customer, region_id: scope.region, sales_channel_id: scope.channel, completed_at: null };
+}
+
+async function accountCartView(req: AuthenticatedMedusaRequest, scope: AccountScope, id: string) {
+  const remote = req.scope.resolve(ContainerRegistrationKeys.REMOTE_QUERY);
+  const [cart] = await remote(remoteQueryObjectFromString({
+    entryPoint: "cart", variables: { filters: ownedCartFilters(scope, id) }, fields: cartFields,
+  }));
+  if (!cart) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop cart unavailable");
+  return { cart };
+}
+
+const accountWorkflow = new AsyncLocalStorage<{
+  req: AuthenticatedMedusaRequest; scope: AccountScope; id?: string; variant?: string;
+}>();
+// An API caller can request this additional check, but cannot supply its request-local authority.
+const accountWorkflowMarker = { rifare_shop_account_cart: true };
+
+async function validateAccountCart(
+  marker: unknown, cart: { id?: string; customer_id?: string | null; region_id?: string | null; sales_channel_id?: string | null },
+  id?: string,
+) {
+  const expected = accountWorkflow.getStore();
+  if (!expected && marker !== true) return;
+  if (marker !== true || !expected || expected.id !== id || (id !== undefined && cart.id !== id)) throw unavailable();
+  const scope = await accountCartScope(expected.req);
+  if (scope.customer !== expected.scope.customer || scope.region !== expected.scope.region ||
+      scope.channel !== expected.scope.channel) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop cart unavailable");
+  }
+  if (id) {
+    const query = expected.req.scope.resolve(ContainerRegistrationKeys.QUERY);
+    const [{ data: carts }, { data: orders }] = await Promise.all([
+      query.graph({ entity: "cart", fields: ["id", "payment_collection.id"], filters: ownedCartFilters(scope, id) },
+        { cache: { enable: false } }),
+      query.graph({ entity: "order_cart", fields: ["order_id"], filters: { cart_id: id } },
+        { cache: { enable: false } }),
+    ]);
+    if (carts.length !== 1) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop cart unavailable");
+    if (carts[0].payment_collection?.id || orders.length) throw unavailable();
+  } else if (cart.customer_id !== scope.customer || cart.region_id !== scope.region ||
+      cart.sales_channel_id !== scope.channel) {
+    throw unavailable();
+  }
+  if (expected.variant) await requireStoreVariant(expected.req, expected.variant, scope.channel);
+}
+
+// The native add/update hooks run after the native cart lock and fresh cart query.
+addToCartWorkflow.hooks.validate(async ({ input, cart }) =>
+  validateAccountCart(input.additional_data?.rifare_shop_account_cart, cart, input.cart_id));
+updateLineItemInCartWorkflow.hooks.validate(async ({ input, cart }) =>
+  validateAccountCart(input.additional_data?.rifare_shop_account_cart, cart, input.cart_id));
+createCartWorkflow.hooks.setPricingContext(async ({ additional_data, customerData, region, salesChannel }) => {
+  await validateAccountCart(additional_data?.rifare_shop_account_cart, {
+    customer_id: customerData.customer?.id, region_id: region?.id, sales_channel_id: salesChannel?.id,
+  });
+  return new StepResponse();
+});
+
+async function requireStoreVariant(req: AuthenticatedMedusaRequest, id: string, channel: string) {
+  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product_variant", fields: ["id", "product.status", "product.sales_channels.id"], filters: { id },
+  }, { cache: { enable: false } });
+  if (data.length !== 1 || data[0].product?.status !== "published" ||
+      !data[0].product?.sales_channels?.some((entry) => entry?.id === channel)) throw unavailable();
+}
+
+function cartFailure(res: MedusaResponse, error: unknown) {
+  const type = MedusaError.isMedusaError(error) ? error.type : undefined;
+  const status = type === MedusaError.Types.UNAUTHORIZED ? 401 :
+    type === MedusaError.Types.NOT_FOUND ? 404 :
+    type === MedusaError.Types.FORBIDDEN || type === MedusaError.Types.INVALID_DATA ? 403 : 503;
+  res.status(status).json({ state: "cart_unavailable" });
+}
+
+export async function readAccountCart(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  try {
+    if (Object.keys(req.query ?? {}).length !== 1) throw unavailable();
+    res.json(await accountCartView(req, await accountCartScope(req), cartId(req.query.id)));
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
+
+export async function changeAccountCart(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  try {
+    const origin = new URL(process.env.RIFARE_WEB_ORIGIN ?? "http://127.0.0.1:9000").origin;
+    const data = req.body as Record<string, unknown> | undefined;
+    if (req.headers.origin !== origin || Object.keys(req.query ?? {}).length ||
+        !data || typeof data !== "object" || Array.isArray(data)) throw unavailable();
+    const scope = await accountCartScope(req);
+    const id = data.cart_id === undefined ? undefined : cartId(data.cart_id);
+    if (data.action === "add" && typeof data.variant_id === "string" && variantId.test(data.variant_id) &&
+        Object.keys(data).length === (id ? 3 : 2)) {
+      const items = [{ variant_id: data.variant_id, quantity: 1 }];
+      if (id) {
+        await accountWorkflow.run({ req, scope, id, variant: data.variant_id }, () =>
+          addToCartWorkflow(req.scope).run({ input: { cart_id: id, items, additional_data: accountWorkflowMarker } }));
+        res.json(await accountCartView(req, scope, id));
+        return;
+      }
+      const { result } = await accountWorkflow.run({ req, scope, variant: data.variant_id }, () =>
+        createCartWorkflow(req.scope).run({ input: {
+          customer_id: scope.customer, region_id: scope.region, sales_channel_id: scope.channel, items,
+          additional_data: accountWorkflowMarker,
+        } }));
+      res.json(await accountCartView(req, scope, result.id));
+      return;
+    }
+    if (data.action === "remove" && id && typeof data.line_id === "string" && lineId.test(data.line_id) &&
+        Object.keys(data).length === 3) {
+      const itemId = data.line_id;
+      await accountWorkflow.run({ req, scope, id }, () => updateLineItemInCartWorkflow(req.scope).run({
+        input: { cart_id: id, item_id: itemId, update: { quantity: 0 }, additional_data: accountWorkflowMarker },
+      }));
+      res.json(await accountCartView(req, scope, id));
+      return;
+    }
+    throw unavailable();
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
