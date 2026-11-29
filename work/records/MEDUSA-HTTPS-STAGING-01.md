@@ -693,3 +693,29 @@ checks, including database readiness and the four commerce holds. All
 fixture containers, databases, and both memory-backed volumes were retired.
 Hosted media backup, restore, and production storage qualification remain
 open.
+
+### Catalog media restore and receiving access
+
+The `d02a025` standalone build ran on Linux amd64 with PostgreSQL 16.14
+and a local HTTPS proxy. A source operator uploaded a PNG and used that
+URL for a native draft product's image and thumbnail. An initial fixture
+omitted the options required by native product creation. The successful
+fixture supplied a product option and shipping profile.
+
+After the source app stopped, a database administrator captured a custom
+PostgreSQL archive and the fixture archived the `static` directory in
+memory. The receiving database owner restored into an independent cluster
+with distinct credentials. Media was extracted into an empty directory
+with a different inode from the retained source. The receiving UI origin
+was unchanged across the two runs.
+
+The receiving operator retrieved the same product ID, image and thumbnail
+URLs, and exact PNG SHA-256 after restore and after rotating session
+secrets. The receiving database refused the source runtime password. The
+receiving app refused source sessions, and the retired source operator's
+login failed after removal. Earlier receiving sessions were refused after
+rotation. The five database permission checks and all four commerce
+holds passed. Both attempts retired all owned containers, databases,
+temporary mounts, and in-memory data. One primary checkout and zero
+linked worktrees were registered. Hosted backup storage, origin migration,
+private media and independent receiving-operator acceptance remain open.
