@@ -422,3 +422,19 @@ The recorded proof and its acknowledgement stayed unchanged. Neither resumed
 call invoked the signer or transmitted proof. Both independent source reviews
 cleared the change. The disposable PostgreSQL database and TLS peer were
 retired. Rifare had one primary checkout and zero linked worktrees.
+
+### Managed signer deadline
+
+The signer handoff now ends at the retained signed-request expiry or explicit
+session close. The caller receives an unavailable result even if the signer is
+still waiting. The callback signal is aborted, the request buffer is cleared,
+and a proof returned later is cleared without native preparation.
+
+At `4f6bbbf`, the standalone build, 164 development tests and 18 compiled
+continuation groups passed. The manual close and genuine short-lived request
+cases each held the signer open until after the caller received its refusal.
+Late proof buffers were cleared. The checkout journal and request count stayed
+unchanged. Both independent source reviews cleared the change. The disposable
+database and TLS peer were retired. Rifare had one primary checkout and zero
+linked worktrees. Cancellation of work inside a real signer remains with its
+operator.

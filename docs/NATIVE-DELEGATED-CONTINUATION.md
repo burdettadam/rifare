@@ -42,6 +42,12 @@ rechecks native currentness before preparing the proof. Signing is serialized
 within each session. Separate sessions can reach the signer before native proof
 preparation commits. The native journal selects one proof for dispatch.
 
+The signer handoff ends when the verified request expires or the session
+closes. Rifare aborts the callback signal, releases the waiting caller and
+clears the handed-off request buffer. If the signer returns proof bytes later,
+Rifare clears those bytes before they can reach native preparation. The signer
+owns cancellation of its underlying work and any private copies it made.
+
 The credential-owning service can call `runShopCheckoutApproval(scope,
 commandId, context, sign)` once an original request is verified. It obtains the
 original-bound challenge, uses the supplied signer and the native proof and

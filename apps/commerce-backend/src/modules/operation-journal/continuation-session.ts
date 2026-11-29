@@ -77,6 +77,11 @@ async function bindContinuation(journal: OperationJournalService, captured: Cont
   let signerRequest: Buffer | undefined;
   const cancellation = new AbortController();
   const guard = () => { if (closed) unavailable(); };
+  const close = () => {
+    if (closed) return;
+    closed = true; signerRequest?.fill(0); cancellation.abort(); native.close();
+    for (const form of forms) PreparedProofAssociation.prototype.close.call(form); forms.clear();
+  };
   const checkOrigin = async () => {
     guard(); if (!matchesOrigin(await owner.authorityProofOrigin.call(journal, commandId, captured))) unavailable(); guard();
   };
@@ -124,15 +129,41 @@ async function bindContinuation(journal: OperationJournalService, captured: Cont
         const compactRequest = Buffer.from(selected.compact_jws);
         signerRequest = compactRequest;
         try {
-          const request = { commandId, requestDigest: retained.request_digest,
-            expiresAt: retained.request_expires_at.getTime(), compactRequest };
+          const expiresAt = retained.request_expires_at.getTime();
+          const remaining = expiresAt - Date.now();
+          if (remaining <= 0) { close(); unavailable(); }
+          const request = { commandId, requestDigest: retained.request_digest, expiresAt, compactRequest };
           Object.defineProperty(request, "compactRequest", { enumerable: false });
+          const clearProof = (input: Uint8Array) => {
+            if (input instanceof Uint8Array) Uint8Array.prototype.fill.call(input, 0);
+          };
+          let abort!: () => void;
+          const stopped = new Promise<never>((_resolve, reject) => {
+            abort = () => { if (cancellation.signal.aborted) reject(new Error("NATIVE_CONTINUATION_UNAVAILABLE")); };
+          });
+          cancellation.signal.addEventListener("abort", abort);
+          const deadline = setTimeout(close, remaining);
+          const signed = Promise.resolve().then(() => {
+            guard();
+            return sign(Object.freeze(request), cancellation.signal);
+          }).then(input => {
+            if (closed || Date.now() >= expiresAt) {
+              clearProof(input);
+              close();
+              unavailable();
+            }
+            return input;
+          });
           let input: Uint8Array;
           try {
-            input = await sign(Object.freeze(request), cancellation.signal);
+            input = await Promise.race([signed, stopped]);
           } catch { return unavailable(); }
+          finally {
+            clearTimeout(deadline);
+            cancellation.signal.removeEventListener("abort", abort);
+          }
           try { return await prepareProof(input); }
-          finally { if (input instanceof Uint8Array) Uint8Array.prototype.fill.call(input, 0); }
+          finally { clearProof(input); }
         } finally {
           compactRequest.fill(0);
           signerRequest = undefined;
@@ -200,9 +231,6 @@ async function bindContinuation(journal: OperationJournalService, captured: Cont
       return Object.freeze({ receipt_digest: verified.receipt_digest, first_observed_at: verified.first_observed_at,
         receipt_expires_at: verified.receipt_expires_at, execution_authorized: false, live_status_verified: false });
     },
-    close() {
-      closed = true; signerRequest?.fill(0); cancellation.abort(); native.close();
-      for (const form of forms) PreparedProofAssociation.prototype.close.call(form); forms.clear();
-    },
+    close,
   };
 }
