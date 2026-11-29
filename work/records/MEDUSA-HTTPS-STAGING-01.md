@@ -632,6 +632,25 @@ had one primary checkout and zero linked worktrees. The database used
 temporary memory-backed storage. Host power loss and durability of the
 selected deployment storage remain open.
 
+#### Replacement on disk-backed storage
+
+At `3e1d4da`, the Linux standalone build ran behind Nginx against PostgreSQL
+16.14 on a Docker-managed disk volume. The runtime observed all three
+PostgreSQL durability settings enabled. After Admin acknowledged a catalog
+tag, a second transaction updated the tag but remained uncommitted. The
+fixture abruptly stopped the database container. Readiness returned 503
+and Medusa liveness stayed at 200.
+
+A replacement PostgreSQL container attached the same volume and reported
+the same cluster identifier and automatic write-ahead log replay. Medusa
+recovered readiness without a process restart. The authenticated catalog
+read returned the original tag ID and acknowledged value. The uncommitted
+update was absent. The standalone build, all 165 development checks, and
+36 local HTTPS observations passed, including the four commerce holds.
+The isolated fixture retired four containers, its build outputs and the
+disk volume. Host power-loss and selected hosted storage qualification
+remain open.
+
 ### Connected provider checkpoint
 
 On November 29, 2026 UTC, the provider's serving executable and role-pool
