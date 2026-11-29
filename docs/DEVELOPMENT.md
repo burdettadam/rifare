@@ -81,7 +81,7 @@ To enable guest cart preparation in the shop, set
 `RIFARE_SHOP_CART_REGION_ID` and `RIFARE_SHOP_CART_SALES_CHANNEL_ID` to
 the Medusa region and the channel associated with the catalog key. Leave
 either value unset to keep the shop read-only. Shoppers can add variants,
-view the native subtotal, and remove lines. The browser keeps the guest
+view the native items subtotal, and remove lines. The browser keeps the guest
 cart ID in session storage for the configured region and channel. When a
 write response is uncertain, the shop tells the shopper to check the
 cart before retrying. Checkout and payment remain held.
@@ -109,7 +109,7 @@ original tab. Checkout remains held.
 
 When `RIFARE_MERCHANT_NAMESPACE` and `RIFARE_NATIVE_STORE_ID` are configured,
 **Review totals** shows a timestamped observation of the account cart's
-native subtotal, shipping, tax, discounts, credits, and total. Amounts use
+native items subtotal, shipping, tax, discounts, credits, and total. Amounts use
 exact decimals. The view flags any shipping profile without a selection
 and clears the displayed totals when removal starts.
 

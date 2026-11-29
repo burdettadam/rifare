@@ -591,6 +591,13 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal(delivered.status, 200);
     assert.equal(delivered.value.shipping_pending, false);
     assert.equal(delivered.value.totals.shipping_total, "4.5");
+    assert.equal(delivered.value.totals.item_subtotal, "12.34");
+    assert.equal(delivered.value.totals.subtotal, "16.84");
+    const deliveredCart = await request(accountCartRead, { cookie: shopCookie });
+    assert.equal(deliveredCart.status, 200);
+    assert.equal(Number(deliveredCart.value.cart.item_subtotal), 12.34);
+    assert.equal(Number(deliveredCart.value.cart.subtotal), 16.84);
+    checks.push("shop-accounts-show-items-subtotal-separately-from-shipping");
     await nativeCartService.updateAddresses({ id: addressRow.id, city: "   " });
     try {
       assert.equal((await checkoutPreview()).status, 409);
@@ -821,6 +828,7 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     const recoveredGuest = await request(guestShopPath, { cookie: guestProof });
     assert.equal(recoveredGuest.status, 200);
     assert.equal(recoveredGuest.value.cart.id, boundId);
+    assert.equal(Number(recoveredGuest.value.cart.item_subtotal), 12.34);
     const claim = (cookie: string, requestOrigin?: string, body: unknown = { cart_id: boundId }) =>
       request(claimPath, { method: "POST", cookie, origin: requestOrigin, body });
     const accountWithProof = shopCookie + "; " + guestProof;

@@ -305,3 +305,17 @@ checkout. Installation and HTTP evidence are retained locally.
 This was a single-operator local rehearsal with a populated cache. Receiving
 operator acceptance, on-host installation and rights for the chosen release
 remain open.
+
+### Storefront items subtotal
+
+The basket now uses Medusa's native items subtotal in both guest and account
+views. Review shows items separately from shipping. The API still returns
+the existing native subtotal for callers that use the combined amount.
+
+The compiled HTTP check distinguished 12.34 USD in items, 4.50 USD in shipping
+and 16.84 USD in combined subtotal. Chrome at 375 pixels kept the items figure
+at 12.34 USD after reloading each cart and displayed shipping of 8.25 USD
+separately from the 20.59 USD checkout review. The standalone build, 164
+development tests and 50 compiled HTTP checks passed. Both independent reviews
+cleared the display change. The browser and disposable database were retired.
+The Rifare primary checkout was the sole writer with no linked worktrees.
