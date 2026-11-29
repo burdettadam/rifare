@@ -59,7 +59,12 @@ guest-cart refusal, foreign-line refusal, channel selection, native pricing,
 and the public transfer and completion holds. Chromium exercised separate
 guest and account carts, reload, removal, and inspection after an uncertain
 add response. The native database and fixture processes were retired.
-Lost initial creation acknowledgement can leave an unreferenced account cart.
+The account recovery list now exposes open carts in the current customer,
+region, and channel scope. The 39-check native run verified two pages,
+minimal fields, and exclusion of completed, guest, and out-of-scope carts.
+Chromium withheld a successful initial creation response, selected the exact
+committed cart, then reopened it from a fresh tab. Recovery sent no write.
+The disposable database and fixture processes were retired.
 
 ## Staging profile and prior rehearsals
 

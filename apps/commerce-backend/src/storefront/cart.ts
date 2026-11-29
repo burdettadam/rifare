@@ -11,6 +11,7 @@ export const shopCartScript = `
       fields: "id,region_id,sales_channel_id,completed_at,currency_code,subtotal,items.id,items.title,items.variant_title,items.quantity",
     });
     let cartBusy = false;
+    let recoveryBusy = false;
 
     function updateCartLink() {
       if (!cartEnabled) return;
@@ -140,6 +141,55 @@ export const shopCartScript = `
       });
     }
 
+    async function showSavedAccountCarts(page = 0) {
+      if (recoveryBusy) return;
+      recoveryBusy = true;
+      const panel = document.querySelector("#cart-recovery");
+      const message = document.querySelector("#cart-recovery-status");
+      const saved = document.querySelector("#saved-account-carts");
+      const previousPage = document.querySelector("#previous-account-carts");
+      const nextPage = document.querySelector("#next-account-carts");
+      panel.hidden = false;
+      saved.replaceChildren();
+      previousPage.hidden = nextPage.hidden = true;
+      message.textContent = "Loading account carts…";
+      try {
+        const response = await fetch("/shop/account/cart?" + new URLSearchParams({ page }), { redirect: "error" });
+        if (response.status === 401) {
+          message.textContent = "Sign in to find your account carts.";
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        const format = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+        saved.replaceChildren(...result.carts.map((entry) => {
+          const line = document.createElement("li");
+          const label = "Open cart from " + format.format(new Date(entry.created_at));
+          line.append(cartButton(label, label, () => cartAction(async () => {
+            const cart = await readCart(entry.id);
+            if (!cart) {
+              message.textContent = "This cart is unavailable. Find your account carts again.";
+              return;
+            }
+            sessionStorage.setItem(cartStorageKey, cart.id);
+            renderCart(cart);
+            panel.hidden = true;
+            document.querySelector("#find-account-carts").focus();
+          })));
+          return line;
+        }));
+        message.textContent = result.carts.length ? "" : "There are no open account carts on this page.";
+        previousPage.hidden = page === 0;
+        previousPage.onclick = () => showSavedAccountCarts(page - 1);
+        nextPage.hidden = !result.has_more;
+        nextPage.onclick = () => showSavedAccountCarts(page + 1);
+      } catch {
+        message.textContent = "Account carts could not load. Try again.";
+      } finally {
+        recoveryBusy = false;
+      }
+    }
+
     async function showCart() {
       const title = accountCart ? "Account cart" : "Cart";
       document.querySelector("h1").textContent = title;
@@ -152,13 +202,18 @@ export const shopCartScript = `
       status.textContent = "Loading cart…";
       try {
         const id = savedCartId();
-        if (!id) {
-          renderCart();
-          return;
-        }
-        const cart = await readCart(id);
-        if (!cart) sessionStorage.removeItem(cartStorageKey);
+        const cart = id ? await readCart(id) : undefined;
+        if (id && !cart) sessionStorage.removeItem(cartStorageKey);
         renderCart(cart);
+        if (accountCart) {
+          const find = document.querySelector("#find-account-carts");
+          find.hidden = false;
+          find.onclick = () => showSavedAccountCarts();
+          if (!cart) {
+            status.textContent = "";
+            await showSavedAccountCarts();
+          }
+        }
       } catch {
         status.textContent = "The cart could not load. Reload to try again.";
       }

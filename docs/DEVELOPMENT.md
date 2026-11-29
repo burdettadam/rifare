@@ -95,8 +95,10 @@ Signed-in shoppers can open **Account cart** and use **Back to shop** to
 add products to their account-owned cart. The original **Cart** link opens the
 guest cart. The two views keep separate native cart identifiers. Product
 availability and prices come from Medusa in the configured region and channel.
-Account cart writes require a current sign-in. Guest-cart transfer and
-checkout remain held.
+Use **Find an account cart** to select an open cart after a lost creation
+response or from a fresh tab. Selection reads the existing cart, and account
+cart writes require a current sign-in. Guest-cart transfer and checkout remain
+held.
 
 ## HTTPS staging candidate
 
