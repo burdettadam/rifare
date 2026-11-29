@@ -1,9 +1,34 @@
 # COMMERCE-OPERATION-01 — Medusa PostgreSQL original-operation journal
 
-State: implemented, locally exercised and independently source-reviewed at `bb30798`. Formal acceptance is pending.
-Protected base: `84e0e0e4c76b6b44eebe802c55ce0820d5608650`.
-Branch: `feat/medusa-operation-journal`.
+State: integrated in `development`, with fresh local PostgreSQL evidence at `c92841a`. Formal acceptance is pending.
+Original assignment base: `84e0e0e4c76b6b44eebe802c55ce0820d5608650`.
+Historical branch: `feat/medusa-operation-journal`.
 Assignment: [ADR-0084](../../docs/decisions/0084-medusa-operation-journal.md).
+
+## Current local qualification
+
+The compiled Medusa build from `1af53ea` matched the application and shared
+package sources on `development` at `c92841a`. On disposable PostgreSQL 16,
+the existing verifiers passed schema, transactional cart locking and journal
+privacy checks. Two separate workers admitted the same command concurrently.
+One exited after admission without acknowledging it. A restarted process
+returned the original result, and the database held one row for the command.
+A separate single-worker run lost its acknowledgement and left one durable
+row, which a restarted worker recovered.
+
+Separate restores from the same backup passed current erasure and uninstall
+reconciliation. Both rejected a conflicting refusal record, tolerated
+reapplication, and rejected original and fresh commands after reconciliation.
+All four disposable databases were retired and zero login-capable execution
+roles remained. The first run stopped at admission because the runner omitted
+the privacy-operator ID from the child environment. The corrected run used a
+fresh set of databases.
+
+This completes the current local original-operation journal check. Rifare
+still owns the staging deployment and on-host rollback rehearsal. Connected
+authority qualification requires the provider worker's delegated-use HTTPS
+endpoint and enrolled caller. See the [staging record](MEDUSA-HTTPS-STAGING-01.md)
+and [qualification boundaries](../../docs/QUALIFICATION.md) for release status.
 
 ## Why this increment
 

@@ -1,6 +1,6 @@
 # Medusa HTTPS staging candidate
 
-The Rifare staging profile is based on development after PR #14. It runs
+The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs
 the compiled backend and Admin on loopback with a loopback PostgreSQL
 database. The configured HTTPS origin is shared by Admin, Store and auth.
 A same-host proxy provides restricted ingress. The profile refuses the
@@ -15,10 +15,20 @@ An offline install reproduced the runtime from the retained lock.
 A fresh disposable PostgreSQL database migrated successfully. The compiled
 server returned 200 for health and the Admin shell. A checkout completion
 request using a disposable Store key returned Rifare's 503 identity hold.
-The fixture process and database were retired. This exercise used local
-HTTP to the backend listener. The proxy, certificate, operator sign-in,
-customer callback, recovery and rollback still need host evidence.
+The fixture process and database were retired.
+
+A separate local rehearsal on the same compiled build used a loopback HTTPS
+proxy and a pinned disposable certificate. Anonymous and incorrect-password
+requests returned 401. Operator sign-in returned 200 and set a Secure session
+cookie on the original database and after a logical restore into a fresh
+database. Both disposable databases, their application processes, and the
+proxy were retired.
 
 Rifare owns the staging application, ingress and database rehearsal.
-The host and HTTPS hostname are pending selection. The provider worker
-owns callback registration and enrolled caller evidence.
+The host and HTTPS hostname are pending selection by the deployment owner.
+Once assigned, Rifare can verify restricted ingress, the certificate,
+operator sign-in, backup and rollback on that host. The identity provider
+worker owns customer callback registration and must identify the delegated-use
+HTTPS endpoint and enrolled Rifare caller for connected qualification.
+Live payment-provider acceptance and independently operated merchant transfer
+remain release gates.
