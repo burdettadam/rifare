@@ -144,6 +144,22 @@ and reported zero findings on November 29, 2026 UTC. This is a point-in-time
 check of the locked npm graph. Recheck the selected release candidate and
 deployment platform before release.
 
+The exact `77aecd5` Linux amd64 build also passed on the documented
+minimum Node version, 22.22.0, with bundled npm 10.9.4. The fixture matched
+the downloaded binary archive to the published SHA-256. A clean source
+install, all 165 development checks, the standalone build, and a
+relocated production install passed. The production dependency tree
+check exited 0. The public npm advisory check reported zero findings
+on November 29, 2026 UTC.
+
+The unprivileged runtime used the same Node version as the build.
+PostgreSQL 16.14 migrations and 25 local Nginx HTTPS checks passed,
+including Admin sign-in, catalog upload and restart, and the checkout,
+payment, refund, and cancellation holds. All four disposable containers
+and the memory-backed build, media, and toolchain volumes were retired.
+Hosted qualification and distribution rights remain open.
+[Node.js 22.22.0 release and checksums](https://nodejs.org/en/blog/release/v22.22.0)
+
 Five installed manifests lacked a declared license field. One of those,
 `connect-dynamodb`, included `LICENSE.txt`. The four Medusa Admin
 packages with missing fields were `admin-bundler`, `admin-sdk`,
