@@ -104,12 +104,14 @@ If the signed request is already stored, Rifare rechecks it under the pinned
 verifier and current cart without contacting the provider. An original that has
 no stored signed request still requires provider recovery.
 
-After native finalization, the same recovery route can show a recorded decline
-or a decision awaiting receipt verification. A recorded approval requires the
-server-selected receipt verifier to recheck the stored signed receipt. Each
-status stays bound to the current cart and the retained provider origin.
-The route returns the status and original ID only. Checkout stays pending
-until native commerce execution has its own authorization.
+After a FINALIZE dispatch has been claimed, the shopper's explicit check can
+recover a lost acknowledgement using the original FINALIZE identity. It can
+show a recorded decline or a decision awaiting receipt verification. With the
+server-selected receipt verifier, the check retrieves and verifies a missing
+signed approval receipt. Later checks re-verify retained receipts locally.
+Each status stays bound to the current cart and the retained provider origin.
+The route returns the status and original ID only. Checkout stays pending until
+native commerce execution has its own authorization.
 
 For a claimed execution with an uncertain outcome, the shop keeps the
 original request available after reload, including when the cart has

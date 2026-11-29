@@ -31,6 +31,7 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
   let fixture: Awaited<ReturnType<typeof nativeReceiptFixture>>;
   let original: Awaited<ReturnType<typeof fixture.makeOriginal>>;
   let ack: any, finalResponse: any, compactReceipt: Buffer | undefined;
+  let dropFinalReply = false;
   let proofCalls = 0, finalCalls = 0, applicationBytes = 0;
   const serve = async (request: IncomingMessage, response: ServerResponse) => {
     const chunks: Buffer[] = []; let count = 0;
@@ -63,6 +64,7 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         command_digest: command.command_digest, recovered: false, result: { kind: "FINAL_USE", challenge_id: original.challenge, decision: "PERMIT",
           receipt_ref: "urn:marty:delegated-receipt:" + payload.id, receipt_digest: hash(compactReceipt),
           recorded_at: new Date(await fixture.clock()).toISOString(), authorization_expires_at: payload.expires_at, semantics: "EVIDENCE_ONLY" } };
+      if (dropFinalReply) { response.destroy(); return; }
       response.end(JSON.stringify(finalResponse)); return;
     }
     assert.equal(command.request.command, "RECOVER_RESULT");
@@ -243,8 +245,10 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
     await check("distinct-FINALIZE-is-durable-and-native-claimed-before-peer-body", async () => {
       const finalHandle = await session.prepareFinalization(), row = await original.row(); assert.ok(row.final_command_bytes);
       assert.notEqual(row.final_command_uuid, original.command.command_id); assert.equal(row.final_claimed_at, null);
-      const result = await session.finalize(finalHandle); assert.equal(result.decision, "PERMIT"); assert.equal(result.execution_authorized, false);
+      dropFinalReply = true;
+      try { await assert.rejects(session.finalize(finalHandle)); } finally { dropFinalReply = false; }
       await assert.rejects(session.finalize(finalHandle)); assert.equal(finalCalls, 1);
+      const retained = await original.row(); assert.ok(retained.final_claimed_at); assert.equal(retained.final_response_bytes, null);
     });
     const { result: [shopKey] } = await createApiKeysWorkflow(container).run({ input: { api_keys: [
       { title: "C9 shop status", type: "publishable", created_by: "rifare-local-verification" },
@@ -280,12 +284,32 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         }
       }
     };
-    await check("shop-keeps-unverified-PERMIT-pending-without-provider-I-O", async () => {
+    await check("shop-recovers-lost-final-acknowledgement-without-dispatching-again", async () => {
       const before = await original.row(), count = requests.length;
-      assert.deepEqual(await shopResult(fixture.verifier), { status: 202,
+      assert.deepEqual(await shopResult(), { status: 202,
+        body: { state: "approval_verification_pending", command_id: original.command.command_id } });
+      assert.equal(finalCalls, 1);
+      assert.equal(requests.length, count + 1);
+      const request = codec.encodeDelegatedCommand(requests[count].raw).request;
+      assert.equal(request.command, "RECOVER_RESULT"); assert.equal(request.original_command_id, before.final_command_uuid);
+      const recovered = await original.row();
+      assert.equal(recovered.final_command_bytes, before.final_command_bytes);
+      assert.equal(JSON.parse(recovered.final_response_bytes).result.decision, "PERMIT");
+      assert.equal(recovered.receipt_bytes, null);
+    });
+    await check("shop-recovers-and-verifies-only-the-signed-original-receipt", async () => {
+      const before = await original.row(), count = requests.length;
+      assert.deepEqual(await shopResult({ verified: true }), { status: 202,
         body: { state: "approval_verification_pending", command_id: original.command.command_id } });
       assert.equal(requests.length, count);
-      assert.deepEqual(await original.row(), before);
+      assert.deepEqual(await shopResult(fixture.verifier), { status: 202,
+        body: { state: "approval_recorded", command_id: original.command.command_id } });
+      assert.equal(requests.length, count + 1);
+      assert.ok(requests[count].path.endsWith("/receipts/recover"));
+      const after = await original.row();
+      assert.equal(after.final_command_bytes, before.final_command_bytes);
+      assert.equal(after.receipt_bytes, compactReceipt!.toString());
+      assert.equal(after.state, "awaiting_authority");
     });
     await check("new-session-recovers-original-final-and-admits-only-correlated-signed-receipt", async () => {
       session.close(); client.close(); client = new wire.PublicDelegatedUseClient(config);
