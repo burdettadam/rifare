@@ -799,3 +799,22 @@ needs the assigned host and HTTPS origin to rehearse there. The on-host
 rehearsal also needs to verify persistent media and independent backup and
 restore. One primary Rifare checkout and zero linked worktrees were active
 for this rehearsal.
+
+### Minimum Node runtime on Medusa 2.23.1
+
+The exact development application at `27b31ec` built on Linux amd64 using
+Node 22.22.0 and bundled npm 10.9.4. The archive matched the published
+Node checksum. All 165 development checks, standalone build, relocated
+production install and production dependency tree check passed. npm's
+public advisory response reported zero findings for the locked production
+graph on November 29, 2026 UTC.
+
+PostgreSQL 16.14 and Nginx passed 25 local HTTPS checks, including Admin
+sessions, the catalog image surviving a runtime restart, and the four
+commerce holds. The runtime ran as UID and GID 1000 with no effective
+capabilities and no added privileges. The root and application mounts
+were read-only, with a separate writable catalog volume. The build source,
+proxy key and migration credentials were absent from the runtime. All four
+temporary containers and their artifact, media and toolchain volumes were
+retired. The hosted runtime and storage still require qualification.
+[Node.js 22.22.0 release and checksums](https://nodejs.org/en/blog/release/v22.22.0)
