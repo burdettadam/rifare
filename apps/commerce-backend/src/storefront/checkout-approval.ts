@@ -7,20 +7,10 @@ import { PinnedRequestVerifier } from "../modules/operation-journal/request-veri
 import type OperationJournalService from "../modules/operation-journal/service";
 import { accountCartScope, cartFailure, requireShopOrigin } from "./account-cart";
 import { prepareShopCheckout, previewExpectation } from "./checkout-preview";
+import { shopAuthorityResolver, type AuthorityBinding } from "./checkout-authority-config";
+export { shopCheckoutAuthority, type ShopCheckoutAuthorityResolver } from "./checkout-authority-config";
 
 type Context = Parameters<OperationJournalService["admit"]>[1];
-type AuthoritySelection = {
-  actor: Readonly<Context["actor"]>;
-  channel: string;
-  commandId: string;
-} & ({ cartId: string } | { correlation: string });
-type AuthorityBinding = { transport: unknown; verifier: unknown; receiptVerifier?: unknown };
-export type ShopCheckoutAuthorityResolver = (selection: Readonly<AuthoritySelection>) =>
-  Promise<(AuthorityBinding & { descriptor?: Uint8Array }) | undefined>;
-
-// Deployment registers this server-owned resolver only after qualifying the
-// customer/grant mapping and provider credentials. No environment flag enables it.
-export const shopCheckoutAuthority = "rifareShopCheckoutAuthority";
 const originalId = /^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const authorityUnavailable = () => new MedusaError(MedusaError.Types.NOT_ALLOWED, "Checkout approval unavailable");
 
@@ -47,8 +37,8 @@ async function approvalContext(req: AuthenticatedMedusaRequest) {
   const { actor_type, actor_id, auth_identity_id } = req.auth_context;
   const actor = Object.freeze({ actor_type, actor_id, auth_identity_id });
   const context: Context = { actor, salesChannelIds: [scope.channel] };
-  const resolve = req.scope.resolve<ShopCheckoutAuthorityResolver | undefined>(shopCheckoutAuthority, { allowUnregistered: true });
-  if (typeof resolve !== "function") throw authorityUnavailable();
+  const resolve = await shopAuthorityResolver(req.scope);
+  if (!resolve) throw authorityUnavailable();
   const journal = req.scope.resolve<OperationJournalService>(operationJournalModule);
   return { scope, context, resolve, journal };
 }

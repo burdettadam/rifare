@@ -101,10 +101,32 @@ matching the original completed cart, order and native payment authorization.
 The check reads the journal and native records without calling a provider.
 
 Both routes require a server-owned `rifareShopCheckoutAuthority` resolver.
-Rifare has no default registration. Deployment must supply the customer-to-grant
-mapping and a matching enrolled transport and pinned request verifier. The
-initial submission returns `awaiting_approval` or `recovery_required`.
+The initial submission returns `awaiting_approval` or `recovery_required`.
 The signed request remains server-held.
+
+### Mounted checkout authority binding
+
+For standalone deployments, set `RIFARE_SHOP_AUTHORITY_FILE` to the absolute
+path of a private, operator-mounted JSON file. A registered server resolver
+takes precedence. An absent or invalid file leaves mounted approval unavailable.
+Rifare loads the file once per process. Restart after replacing the mounted
+credentials or trust.
+
+The file contains `merchant_namespace` and `store_id` matching Rifare's
+configured installation, `transport` in the existing public mTLS client
+configuration format, and `request_trust` in the pinned authorization request
+trust format. If supplied, `receipt_trust` uses the native receipt trust format.
+Those inputs must agree on provider, organization and managed machine.
+The transport and request verifier must also agree on HTTPS origin.
+
+The `customers` array contains one entry for each enrolled customer identity and
+sales channel combination. Each entry has `customer_id`, `auth_identity_id`,
+`channel_id`, and the provider-supplied `grant` object with `id`, `revision`
+and `terms_digest`. Rifare selects the entry using the authenticated native
+customer and the configured channel. Recovery checks the retained provider
+correlation. Keep the transport key and file in the deployment operator's
+existing private custody. Hosted enablement depends on provider enrollment and
+connected qualification.
 
 ## Persistence and privacy
 
