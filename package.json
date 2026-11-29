@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "node --experimental-strip-types tools/dev-target.mts",
-    "install:dependencies": "npm ci --prefix apps/commerce-backend --ignore-scripts && npm ci --prefix packages/adapters/delegated-receipts --ignore-scripts",
+    "install:dependencies": "npm ci --prefix apps/commerce-backend --ignore-scripts --include=dev && npm ci --prefix packages/adapters/delegated-receipts --ignore-scripts",
     "test": "node --experimental-strip-types --test --test-concurrency=1 \"tests/development/*.test.mts\"",
     "typecheck": "node apps/commerce-backend/node_modules/typescript/bin/tsc --project apps/commerce-backend/tsconfig.json --noEmit --pretty false --incremental false",
     "check": "npm run typecheck && npm test",
