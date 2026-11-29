@@ -601,6 +601,21 @@ checkout and zero linked worktrees were registered. The assigned HTTPS origin,
 real provider consent and callback registration, and connected delegated-use
 approval remain open.
 
+#### Leaving the account cart after sign-out
+
+The exact `bf32576` Linux build passed all 165 development checks.
+Chromium opened the compiled shop through Nginx HTTPS with synthetic
+account and cart responses. An injected sign-out failure kept the
+current cart visible for retry. The actual sign-out endpoint then returned
+204, cleared the shop cookie and sent the shopper to the public catalog
+at the same offset. The private cart item was absent from the new page.
+The local cart and approval references remained available for later
+account-scoped recovery. Successful sign-out from the guest cart stayed
+on the guest cart page. Independent source reviews found no scoped
+blocker. All four disposable containers and their build outputs were
+retired. Hosted identity and sign-out remain to be exercised on the
+assigned origin.
+
 ### PostgreSQL readiness rehearsal
 
 The standalone application from `8b074e6` built and installed on Linux
