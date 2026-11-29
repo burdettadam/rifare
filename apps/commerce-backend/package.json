@@ -18,11 +18,11 @@
     "test:cart-context": "node run.mjs exec ./src/scripts/verify-cart-context.ts"
   },
   "dependencies": {
-    "@medusajs/admin-sdk": "2.23.0",
-    "@medusajs/cli": "2.23.0",
-    "@medusajs/framework": "2.23.0",
-    "@medusajs/medusa": "2.23.0",
-    "@medusajs/telemetry": "2.23.0",
+    "@medusajs/admin-sdk": "2.23.1",
+    "@medusajs/cli": "2.23.1",
+    "@medusajs/framework": "2.23.1",
+    "@medusajs/medusa": "2.23.1",
+    "@medusajs/telemetry": "2.23.1",
     "cookie": "2.0.2",
     "openid-client": "6.9.1",
     "safe-stable-stringify": "2.5.0",

@@ -1,6 +1,6 @@
 # Rifare
 
-Rifare uses **Medusa 2.23.0 and PostgreSQL** for products, pricing, carts,
+Rifare uses **Medusa 2.23.1 and PostgreSQL** for products, pricing, carts,
 inventory, orders and ordinary post-purchase workflows. Medusa Admin supplies
 merchant administration. ElevenID supplies identity, trust and delegation;
 Rifare enforces commerce permission at the native action boundary.

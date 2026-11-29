@@ -680,7 +680,7 @@ export default async function verifyCommerce({ container }: ExecArgs) {
     });
     await qualifyNativeClaims(container, { profileId: profile.id, channelId: channel.id,
       shippingId: shipping.id, locationId: location.id, serviceZoneId: set.service_zones[0].id, regionId: region.id, cartInput }, check);
-    console.log("RIFARE_MEDUSA_RESULT=" + JSON.stringify({ result: "pass", medusa: "2.23.0",
+    console.log("RIFARE_MEDUSA_RESULT=" + JSON.stringify({ result: "pass", medusa: "2.23.1",
       database: "PostgreSQL", payment_provider: "pp_system_default", checks,
       actual_financial_or_physical_effects: false, elevenid_connected: false, production_qualified: false }));
   } finally {
