@@ -18,6 +18,19 @@ export const observationFields = ["id", "customer_id", "region_id", "sales_chann
   "completed_at", "email", "shipping_address.*", "billing_address.*", "items.*",
   "items.tax_lines.*", "items.adjustments.*", "shipping_methods.*", "shipping_methods.tax_lines.*",
   "shipping_methods.adjustments.*", "credit_lines.*", ...cartTotals, ...cartTotals.map((name) => `raw_${name}`)];
+const shippingCoverageFields = ["items.variant.product.shipping_profile.id", "shipping_methods.shipping_option.shipping_profile_id"];
+type ShippingCoverage = {
+  items: { requires_shipping: boolean; variant?: { product?: { shipping_profile?: { id: string } } } }[];
+  shipping_methods: { shipping_option?: { shipping_profile_id: string } }[];
+};
+
+function shippingPending(cart: ShippingCoverage) {
+  const selected = new Set(cart.shipping_methods.map((method) => method.shipping_option?.shipping_profile_id).filter(Boolean));
+  return cart.items.some(({ requires_shipping, variant }) => {
+    const profile = variant?.product?.shipping_profile?.id;
+    return requires_shipping && (!profile || !selected.has(profile));
+  });
+}
 
 const invalid = () => new MedusaError(MedusaError.Types.INVALID_DATA, "Native cart facts cannot be represented by this observation profile");
 function row(value: unknown): Row {
@@ -46,7 +59,7 @@ export function factsDigest(facts: unknown): string {
 }
 
 /** Preserve native decimal components, including fractional minor units. */
-function decimal(raw: unknown): string {
+export function decimal(raw: unknown): string {
   const value = row(raw).value;
   if (typeof value !== "string" || value.length > 100 || !/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value)) throw invalid();
   const power = /e([+-]?\d+)$/i.exec(value)?.[1];
@@ -144,7 +157,8 @@ export async function observeCart(req: MedusaRequest, selection?: {
     const { data: orders } = await query.graph({ entity: "order_cart", fields: ["order_id"], filters: { cart_id: id } },
       { cache: { enable: false } });
     if (orders.length) throw unavailable();
-    const { data } = await query.graph({ entity: "cart", fields: observationFields, filters: { id } },
+    const fields = selection ? [...observationFields, ...shippingCoverageFields] : observationFields;
+    const { data } = await query.graph({ entity: "cart", fields, filters: { id } },
       { cache: { enable: false }, throwIfKeyNotFound: true });
     if (data.length !== 1) throw unavailable();
     // Recheck association in the graph actually projected, not an earlier cart read.
@@ -152,6 +166,7 @@ export async function observeCart(req: MedusaRequest, selection?: {
     if (data[0].customer_id !== context.customer_id || data[0].sales_channel_id !== context.sales_channel_id ||
         (selection && data[0].region_id !== selection.region)) throw unavailable();
     const facts = projectCart(data[0], config);
-    return { semantics: "OBSERVATION_ONLY", observed_at: new Date().toISOString(), facts, facts_digest: factsDigest(facts) };
+    const observation = { semantics: "OBSERVATION_ONLY", observed_at: new Date().toISOString(), facts, facts_digest: factsDigest(facts) };
+    return selection ? { ...observation, shipping_pending: shippingPending(data[0] as ShippingCoverage) } : observation;
   }, { timeout: 2 });
 }

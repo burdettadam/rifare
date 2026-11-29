@@ -103,14 +103,22 @@ held.
 When `RIFARE_MERCHANT_NAMESPACE` and `RIFARE_NATIVE_STORE_ID` are configured,
 **Review totals** shows a timestamped observation of the account cart's
 native subtotal, shipping, tax, discounts, credits, and total. Amounts use
-exact decimals. The view flags required shipping when no method is selected
+exact decimals. The view flags any shipping profile without a selection
 and clears the displayed totals when removal starts.
 
 For account carts with shippable items, **Delivery address** saves an inline
 address in Medusa. A change clears the prior shipping selection and hides
 the displayed totals until the shopper requests them again. After an
-unconfirmed save, reopen the address to read the current cart state. Carrier
-and rate selection remain pending.
+unconfirmed save, reopen the address to read the current cart state.
+
+**Shipping options** shows native flat rates for an eligible delivery
+address. Configure a shipping fulfillment set and service zone, connect its
+stock location to the cart's sales channel and Medusa's manual fulfillment
+provider, and enable flat rates for the shippable items' profiles. The shop
+groups choices by profile. If a rate or cart changes, review the current
+options before selecting again. After an unconfirmed save, reopen **Shipping
+options** to read the current selections. Calculated carrier rates require
+separate provider qualification.
 
 ## HTTPS staging candidate
 

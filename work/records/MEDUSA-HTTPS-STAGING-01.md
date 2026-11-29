@@ -95,9 +95,20 @@ reopened a committed address after its response was withheld, without
 replaying the write. The disposable database and fixture processes were
 retired. Crashes and privileged concurrent imports were outside this run.
 
-Carrier and rate selection still need a native fixture with a fulfillment
-zone and provider. Checkout qualification also needs the account and
-payment boundaries tested after delivery selection.
+The account shop now lists and selects eligible native flat rates. A
+disposable Medusa fixture used a sales-channel stock location, a US service
+zone and the manual fulfillment provider. The standalone build, 163
+development checks and 45 compiled checks passed. Native checks refused
+foreign carts and stale quotes, verified that partial selection remains
+pending, and preserved one profile's method while replacing another's.
+The price fault changed the native rate after the quote check. Medusa
+wrote the new rate, the shop rejected it, and compensation restored the
+original method and exact totals. Chrome at 375 px reopened a selected
+rate and reviewed the updated total after the success response was withheld.
+The first browser harness run used a misencoded selector; the same action
+passed with the correct character. Disposable databases and fixture processes
+were retired. Calculated carrier and checkout payment qualification remain
+open.
 
 ## Staging profile and prior rehearsals
 

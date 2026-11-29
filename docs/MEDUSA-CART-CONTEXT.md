@@ -42,6 +42,12 @@ selection. The shop refuses to overwrite an address shared with another
 cart or a billing address. If the native update fails after writing,
 compensation restores the original address or removes the newly created
 address before restoring the shipping methods.
+Once an address is complete, the account shop offers eligible native flat
+shipping rates from Medusa's manual provider. It binds each displayed rate
+to the owned cart and uses the native workflow under the same cart lock to
+select or replace one profile's method. Price changes invalidate the
+selection and the workflow compensates a mismatched native write. Cart
+review determines coverage and totals from the same locked observation.
 Existing completion, payment mutations,
 public order/return and payment-hook holds remain unchanged.
 

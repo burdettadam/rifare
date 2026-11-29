@@ -112,10 +112,13 @@ export const shopCartScript = `
       const items = cart?.items ?? [];
       const review = document.querySelector("#review-cart");
       const delivery = document.querySelector("#delivery-cart");
+      const shipping = document.querySelector("#shipping-cart");
       clearDelivery();
       document.querySelector("#cart-review").hidden = true;
       delivery.hidden = !accountCart || !items.some(({ requires_shipping }) => requires_shipping);
       delivery.onclick = () => cartAction(() => showDelivery(cart.id));
+      shipping.hidden = delivery.hidden;
+      shipping.onclick = () => cartAction(() => showShipping(cart.id));
       review.hidden = !accountCart || !items.length || document.body.dataset.cartReview !== "true";
       review.onclick = () => cartAction(() => reviewCart(cart.id));
       lines.replaceChildren(...items.map((item) => {
@@ -138,10 +141,83 @@ export const shopCartScript = `
     function clearDelivery() {
       deliveryRead++;
       document.querySelector("#delivery").hidden = true;
+      document.querySelector("#shipping").hidden = true;
+      document.querySelector("#shipping-groups").replaceChildren();
       const form = document.querySelector("#delivery-form");
       form.hidden = true;
       form.onsubmit = null;
       form.reset();
+    }
+
+    async function showShipping(id, feedback = "") {
+      clearDelivery();
+      const read = deliveryRead;
+      const panel = document.querySelector("#shipping");
+      const groups = document.querySelector("#shipping-groups");
+      const message = document.querySelector("#shipping-status");
+      panel.hidden = false;
+      message.textContent = "Loading shipping options…";
+      try {
+        const response = await fetch("/shop/account/cart/shipping?" + new URLSearchParams({ id }), { redirect: "error" });
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (read !== deliveryRead) return;
+        if (result.state === "address_required") {
+          message.textContent = "Save a delivery address to see shipping options.";
+          return;
+        }
+        message.textContent = feedback || (result.options.length ? "" : "Shipping options are unavailable for this address.");
+        for (const group of result.groups) {
+          const list = document.createElement("ul");
+          list.setAttribute("aria-label", "Shipping for " + group.items.join(", "));
+          if (result.groups.length > 1) {
+            const heading = document.createElement("h3");
+            heading.textContent = group.items.join(", ");
+            groups.append(heading);
+          }
+          const options = result.options.filter((option) => option.profile_id === group.id);
+          for (const option of options) {
+            const item = document.createElement("li");
+            const rate = option.name + " · " + option.amount + " " + result.currency.toUpperCase();
+            if (option.selected) {
+              item.textContent = rate + " · Selected";
+            } else {
+              item.append(cartButton(rate, "Select " + rate, () =>
+                cartAction(() => chooseShipping(id, option))));
+            }
+            list.append(item);
+          }
+          if (!options.length && result.groups.length > 1) {
+            const item = document.createElement("li");
+            item.textContent = "Shipping options are unavailable for these items.";
+            list.append(item);
+          }
+          if (list.childElementCount) groups.append(list);
+        }
+      } catch {
+        if (read === deliveryRead) message.textContent = "Shipping options could not load. Try again.";
+      }
+    }
+
+    async function chooseShipping(id, option) {
+      document.querySelector("#cart-review").hidden = true;
+      const message = document.querySelector("#shipping-status");
+      const read = deliveryRead;
+      message.textContent = "Saving shipping selection…";
+      try {
+        const response = await fetch("/shop/account/cart/shipping", {
+          method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ cart_id: id, option_id: option.id, quote: option.quote }),
+        });
+        if (read !== deliveryRead) return;
+        if (response.status === 409) return showShipping(id, "Shipping options changed. Review the current rates.");
+        if (!response.ok) throw new Error();
+        await showShipping(id, "Shipping selection saved.");
+      } catch {
+        if (read !== deliveryRead) return;
+        document.querySelector("#shipping-groups").replaceChildren();
+        message.textContent = "The shipping change could not be confirmed. Reopen shipping options to check.";
+      }
     }
 
     async function showDelivery(id) {
