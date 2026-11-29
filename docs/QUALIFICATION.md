@@ -165,7 +165,7 @@ Five installed manifests lacked a declared license field. One of those,
 packages with missing fields were `admin-bundler`, `admin-sdk`,
 `admin-shared`, and `admin-vite-plugin`.
 
-The installed runtime also contained `@medusajs/rbac`,
+The Medusa 2.23.0 runtime also contained `@medusajs/rbac`,
 `@medusajs/auth-oidc`, and the compiled
 `@medusajs/medusa/dist/modules/rbac.js` and
 `@medusajs/framework/dist/http/middlewares/authorize.js`. These paths
@@ -196,3 +196,24 @@ qualify a supported build whose included material is covered by its
 license terms. The local inventory does not establish entitlement,
 full bundle attribution, or vulnerability clearance.
 [Medusa 2.23.0 Enterprise Materials notice](https://raw.githubusercontent.com/medusajs/medusa/v2.23.0/ENTERPRISE-LICENSE.md)
+
+## Medusa 2.23.1
+
+Medusa's revised Enterprise notice covers three packages. The exact
+standalone runtime installed `@medusajs/auth-oidc`, `@medusajs/rbac`
+and `@medusajs/audit` at 2.23.1. Each manifest points to its own
+license file. The Medusa, framework and dashboard manifests declare
+MIT. Medusa's maintainer says the standard distribution can be installed
+and run normally as core without activating Enterprise options. The
+release owner still needs to review the terms for redistribution of the
+exact artifact, including the three packaged dependencies.
+[Medusa maintainer clarification](https://github.com/medusajs/medusa/pull/17990)
+[Medusa 2.23.1 Enterprise notice](https://raw.githubusercontent.com/medusajs/medusa/v2.23.1/ENTERPRISE-LICENSE.md)
+
+The regenerated application lockfile changed 139 versions and added 17
+and removed 13 package paths, including toolchain updates to Vite and
+Rolldown. The patched Admin login and product inputs and the local
+System payment fixture's upstream provider input matched the previous
+release byte for byte. See the
+[staging work record](../work/records/MEDUSA-HTTPS-STAGING-01.md#medusa-2231)
+for exact-candidate qualification.

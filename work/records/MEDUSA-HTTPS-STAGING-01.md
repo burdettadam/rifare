@@ -743,3 +743,33 @@ still needs to reconcile all live catalog references and verify the actual
 origin, storage, and provider access. All three fixture containers,
 temporary mounts and in-memory archives were retired. Rifare had one
 primary checkout and zero linked worktrees.
+
+## Medusa 2.23.1
+
+Source `b1449e595a5a00e93497d14ffa95c6e093332948` built from a
+Git archive on Linux amd64 with Node 24.14.1 and npm 11.11.0.
+All 165 development checks passed. The relocated standalone build
+retained the source lockfile byte for byte, the production dependency
+tree check exited zero, and npm's public advisory response reported
+zero findings on November 29, 2026 UTC. Independent source review
+covered dependency, patch and fixture boundaries and called for the
+fresh runtime verification.
+
+PostgreSQL 16.14 and the local Nginx HTTPS fixture passed 30 checks,
+including synthetic OIDC account setup and sign-in, Admin authentication,
+and the checkout, payment, refund and cancellation holds. Separate native
+PostgreSQL runs passed 50 commerce, 29 payment outcome, six fenced System
+provider and 19 continuation session checks. The application role
+could neither create schema objects nor write migration ledgers. The
+four verifier databases and all three fixture containers and temporary
+build outputs were retired. Hosted staging and connected acceptance
+remain open.
+
+A second disposable rehearsal upgraded a PostgreSQL database populated by
+Medusa 2.23.0 at dc17101. The migration preserved the original catalog tag
+ID and value. Chromium through the Nginx HTTPS fixture refused an incorrect
+password, signed in as the existing Admin account, displayed the Products
+screen, retrieved the original tag, and created and opened a native draft
+product. There were no uncaught browser errors. The browser, three fixture
+containers and their temporary storage were retired. This rehearsal used
+synthetic data and a local TLS endpoint.
