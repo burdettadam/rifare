@@ -14,9 +14,9 @@ export async function browserBinding(cookie: unknown): Promise<string | undefine
   return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : undefined;
 }
 
-export async function newBrowserBinding(secure: boolean) {
+export async function issueBrowserBinding(secure: boolean, browser?: string) {
   const { stringifySetCookie } = await import("cookie");
-  const value = randomBytes(32).toString("base64url");
+  const value = browser ?? randomBytes(32).toString("base64url");
   return { value, requestCookie: `${cookieName}=${value}`, responseCookie: stringifySetCookie({
     name: cookieName, value, path: loginPath, maxAge: flowLifetime,
     httpOnly: true, sameSite: "lax", secure,

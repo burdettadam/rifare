@@ -16,3 +16,19 @@ resolved that fixture setup failure.
 This does not enable a production profile, register an OAuth client, qualify a
 public HTTPS proxy, or deliver a storefront session. Those remain separate gates
 before the existing commerce holds can change.
+
+## Browser binding renewal
+
+A valid sign-in start now sets a fresh 300-second cookie lifetime. An existing
+valid binding retains its value so the same browser can complete both pending
+flows. Each state keeps its own expiry and
+can be consumed once.
+
+TypeScript and all 163 development tests passed. The focused HTTPS test
+verified renewal keeps the same value, lifetime and Secure host-only scope.
+The native verifier passed 29 checks using Medusa HTTP, disposable
+PostgreSQL and a synthetic provider. This included two overlapping starts
+with an established binding, one-use callbacks, wrong-browser refusal,
+and the unchanged commerce holds. The disposable database was retired.
+Independent authority and regression reviews cleared the source change.
+Hosted sign-in and storefront token delivery remain open.
