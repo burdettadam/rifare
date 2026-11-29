@@ -970,3 +970,28 @@ Independent regression review checked the loopback, forwarding, media
 and logging boundaries. Staging is assigned to Docker Desktop with
 `rifare-staging.elevenidllc.com` as the intended hostname. Hosted database
 selection and verification through the restricted Cloudflare route are pending.
+
+### Hosted PostgreSQL TLS rehearsal
+
+Rifare staging now accepts a remote DNS endpoint when the operator supplies
+its PostgreSQL CA file. The local and staging loopback modes continue to
+use the existing configuration. Independent review traced the TLS options
+through the native Medusa connection and migration loaders and checked
+the boundaries around local mode and commerce authority.
+
+All 166 development checks passed. Docker Desktop built and qualified
+`rifare-hosted-postgres:local` at
+`sha256:7e59a51bf4fdaf9fc857a1ad0cde8b1da0f42f291e5a35ec1d6bac5fa9bdf3f0`.
+Against disposable PostgreSQL on a separate Docker network with TLS
+required for TCP, the migration login applied the schema and the
+lower-privilege runtime returned 200 for health, readiness and the Admin
+shell. Anonymous Admin catalog access returned 401. PostgreSQL reported
+TLS on every observed runtime session. The client refused a mismatched
+DNS hostname and an untrusted certificate. The fixture containers, network
+and certificate files were retired. The staging candidate image stays on
+Docker Desktop until replaced or retired by the deployment operator.
+
+The connected Supabase accounts showed no dedicated Rifare project. The
+ElevenID deployment remains with its assigned operator. Verification
+against the selected Rifare database and through Cloudflare Access remains
+open.

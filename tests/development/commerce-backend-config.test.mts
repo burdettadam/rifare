@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { rootCertificates } from "node:tls";
 import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -71,6 +74,34 @@ test("HTTPS staging uses one configured origin and a loopback database", () => {
   assert.equal(config.projectConfig.http.storeCors, env.RIFARE_WEB_ORIGIN);
   assert.equal(config.projectConfig.http.authCors, env.RIFARE_WEB_ORIGIN);
   assert.equal(config.admin.backendUrl, "/");
+});
+
+test("hosted staging requires a CA file and uses certificate-verified TLS", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "rifare-db-ca-"));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const caFile = join(directory, "database.pem");
+  const env = { ...staging(), DATABASE_URL: "postgresql://u:p@database.example:5432/rifare",
+    RIFARE_DATABASE_CA_FILE: caFile };
+  assert.throws(() => localCommerceConfig(env), /DATABASE_CA_REQUIRED/);
+  writeFileSync(caFile, "invalid CA file");
+  assert.throws(() => localCommerceConfig(env), /DATABASE_CA_REQUIRED/);
+  const ca = rootCertificates[0];
+  writeFileSync(caFile, ca);
+  const config = localCommerceConfig(env);
+  assert.equal(config.projectConfig.databaseUrl, env.DATABASE_URL);
+  assert.deepEqual(config.projectConfig.databaseDriverOptions, {
+    connection: { ssl: { ca, rejectUnauthorized: true } },
+  });
+
+  for (const input of [
+    { ...env, NODE_ENV: "test", RIFARE_COMMERCE_PROFILE: "local-medusa" },
+    { ...env, DATABASE_URL: staging().DATABASE_URL },
+    { ...env, DATABASE_URL: "postgresql://u:p@10.0.0.1/rifare" },
+    { ...env, DATABASE_URL: "postgresql://u:p@db.localhost/rifare" },
+    { ...env, DATABASE_URL: env.DATABASE_URL + "?sslmode=disable" },
+  ]) {
+    assert.throws(() => localCommerceConfig(input), /LOCAL_DATABASE_REQUIRED/);
+  }
 });
 
 test("staging serves native file URLs on its HTTPS origin with separate private storage", () => {

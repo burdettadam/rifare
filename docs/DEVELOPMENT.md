@@ -145,15 +145,15 @@ a fresh request.
 
 ## HTTPS staging candidate
 
-The `staging-medusa` profile targets one host with Medusa and an isolated
-PostgreSQL database on loopback. A same-host reverse proxy terminates HTTPS
-and forwards to the loopback Medusa listener. Restrict staging ingress to
-authorized operators and testers before starting the service. Use synthetic
-data and staging credentials.
+The `staging-medusa` profile runs Medusa on loopback with an isolated
+PostgreSQL database on loopback or a hosted PostgreSQL endpoint with
+certificate verification. Restrict HTTPS ingress to authorized operators
+and testers before starting the service. Use synthetic data and staging
+credentials.
 
 Set `RIFARE_COMMERCE_PROFILE=staging-medusa`, `NODE_ENV=production` for the
 Medusa runtime, and `RIFARE_WEB_ORIGIN` to the exact HTTPS origin. Supply the
-loopback PostgreSQL URL and the two independent session secrets. After building,
+staging PostgreSQL URL and the two independent session secrets. After building,
 run `npm ci --omit=dev --ignore-scripts` in the compiled server directory
 (`apps/commerce-backend/.medusa/server`). Run `npm run db:migrate` there against
 the isolated staging database, then `npm start`. Admin and API share one
@@ -167,6 +167,22 @@ In the [database role rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#sepa
 the non-superuser database owner ran migrations. The runtime login had
 connection, schema usage and application data privileges. It could neither
 assume the owner role nor change the schema or migration history.
+
+For hosted PostgreSQL, set `RIFARE_DATABASE_CA_FILE` to the path of a readable
+PEM CA file inside the runtime and migration environment. Mount the provider's
+CA file read-only in Docker and use the database's DNS hostname in
+`DATABASE_URL`. The runtime validates the certificate chain and hostname.
+Use a URL without query parameters. Leave the CA option unset for the existing
+loopback PostgreSQL configuration.
+
+For Supabase, have the database operator identify the isolated Rifare database,
+provide the CA file, and provision separate migration and runtime logins. Use
+a direct connection or verify the session pooler path from the Docker host if
+a direct connection is unavailable. Verify encryption, migration privileges,
+runtime privileges and isolation from Supabase's Data API against the selected
+database before staging is opened.
+[Connecting to Supabase PostgreSQL](https://supabase.com/docs/guides/database/connecting-to-postgres)
+[Supabase server root certificate](https://supabase.com/docs/guides/database/psql#connecting-with-ssl)
 
 Run the compiled service under a dedicated unprivileged OS identity. Keep
 write access to the compiled application with the build or deployment identity.
