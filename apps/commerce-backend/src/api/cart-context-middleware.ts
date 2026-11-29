@@ -2,6 +2,7 @@ import { authenticate } from "@medusajs/framework/http";
 import type { AuthenticatedMedusaRequest, MedusaRequestHandler, MiddlewareRoute } from "@medusajs/framework/http";
 import { Modules } from "@medusajs/framework/utils";
 import { cartId, checkCartAccess, currentCustomer, unavailable } from "../cart-context/policy";
+import { runWithStoreCartAccess } from "../cart-context/store-access";
 
 const bearerOnly: MedusaRequestHandler = (req, _res, next) => {
   // The native global Store middleware also accepts sessions. This customer
@@ -29,6 +30,27 @@ const inlineAddresses: MedusaRequestHandler = (req, _res, next) => {
   next();
 };
 
+const storeCartAccess: MedusaRequestHandler = async (req, res, next) => {
+  // These routes have independent holds, including for missing carts.
+  if (/^\/(complete|customer)(\/|$)/i.test(req.path)) return next();
+  const id = cartId(req.params.id);
+  const admitted = await checkCartAccess(req, id);
+  const send = res.json.bind(res);
+  res.setHeader("Cache-Control", "no-store");
+  res.json = (body) => {
+    if (res.statusCode < 200 || res.statusCode >= 300) return send(body);
+    // Native route handlers compose the cart body before this second check.
+    // Its current owner must still authorize sending that body.
+    res.json = send;
+    void checkCartAccess(req, id).then((current) => {
+      if (current.customer_id !== admitted.customer_id || current.sales_channel_id !== admitted.sales_channel_id) throw unavailable();
+      if (!res.destroyed && !res.headersSent) send(body);
+    }).catch(next);
+    return res;
+  };
+  runWithStoreCartAccess(req, id, next);
+};
+
 export function cartContextMiddlewares(): MiddlewareRoute[] {
   return [
     { matcher: "/store/*", middlewares: [bearerOnly,
@@ -38,12 +60,7 @@ export function cartContextMiddlewares(): MiddlewareRoute[] {
     ...["/store/products*", "/store/product-variants*", "/store/shipping-options*", "/store/carts"].map(
       (matcher): MiddlewareRoute => ({ matcher, middlewares: [cartInputs] })),
     { matcher: "/store/carts", methods: ["POST"], middlewares: [inlineAddresses] },
-    { matcher: "/store/carts/:id", middlewares: [async (req, _res, next) => {
-      // These nested operations have their own unconditional holds. Preserve
-      // their refusal even for a missing cart or an anonymous caller.
-      if (!/^\/(complete|customer)(\/|$)/i.test(req.path)) await checkCartAccess(req, req.params.id);
-      next();
-    }] },
+    { matcher: "/store/carts/:id", middlewares: [storeCartAccess] },
     { matcher: "/store/carts/:id", methods: ["POST"], middlewares: [inlineAddresses] },
     { matcher: "/store/carts/:id/line-items/:line_id", middlewares: [async (req, _res, next) => {
       const items = await req.scope.resolve(Modules.CART).listLineItems({ id: req.params.line_id, cart_id: req.params.id });

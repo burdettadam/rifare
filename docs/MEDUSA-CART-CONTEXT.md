@@ -28,6 +28,13 @@ and updates accept inline address values; address string references, `id` and
 `customer_id` fields are refused. These rules prevent a cart ID from authorizing
 an unrelated line or address through the native service interfaces.
 
+The native Store cart workflows recheck the current customer and channel
+under the native cart lock before applying cart changes. Line deletion
+uses the native zero-quantity update and its deletion sub-workflow.
+Store cart responses recheck ownership after Medusa assembles the body
+and set `Cache-Control: no-store`. Cart responses are withheld if the
+owner or channel changes during the request.
+
 `POST /store/carts/:id/customer` cannot perform a transfer. Requests reaching its
 hold receive HTTP 503; native authentication/current-association checks may refuse
 earlier. The installed transfer workflow reads the cart before taking its write

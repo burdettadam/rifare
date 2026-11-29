@@ -7,10 +7,10 @@ import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/frame
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
-  addShippingMethodToCartWorkflow, createApiKeysWorkflow, createProductsWorkflow, createRegionsWorkflow,
+  createApiKeysWorkflow, createProductsWorkflow, createRegionsWorkflow,
   createSalesChannelsWorkflow, createShippingOptionsWorkflow, createShippingProfilesWorkflow, createStockLocationsWorkflow,
   linkSalesChannelsToApiKeyWorkflow, linkSalesChannelsToStockLocationWorkflow,
-  refreshCartItemsWorkflow, updateCartWorkflow, updateShippingOptionsWorkflow,
+  listShippingOptionsForCartWithPricingWorkflow, refreshCartItemsWorkflow, updateCartWorkflow, updateShippingOptionsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { saveAccountDelivery, saveAccountShipping } from "../storefront/account-cart";
 
@@ -595,8 +595,8 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     let pricingFaultActive = true;
     let newRateWasWritten = false;
     // The local verifier changes the price between the quote check and the nested native cart write.
-    addShippingMethodToCartWorkflow.hooks.validate(async ({ input }) => {
-      if (pricingFaultActive && input.cart_id === accountCart.id && input.options.some(({ id }) => id === expressRate.id)) {
+    listShippingOptionsForCartWithPricingWorkflow.hooks.setShippingOptionsContext(async ({ cart }) => {
+      if (pricingFaultActive && cart.id === accountCart.id) {
         await updateExpressPrice(9.75);
       }
     });
