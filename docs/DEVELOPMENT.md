@@ -166,6 +166,14 @@ the non-superuser database owner ran migrations. The runtime login had
 connection, schema usage and application data privileges. It could neither
 assume the owner role nor change the schema or migration history.
 
+Run the compiled service under a dedicated unprivileged OS identity. Keep
+write access to the compiled application with the build or deployment identity.
+If the runtime home is read-only, set `XDG_CONFIG_HOME` in the service
+environment to a private writable directory before launching Medusa. A
+temporary directory owned by the runtime user with mode 0700 worked in the
+[read-only runtime rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#unprivileged-read-only-runtime).
+Keep the proxy private key and migration credentials out of the runtime.
+
 At the selected host, verify the listener is private, the proxy serves the
 configured origin with a valid certificate, and secrets and authentication
 callback parameters stay out of proxy logs. Verify authenticated Admin, the
