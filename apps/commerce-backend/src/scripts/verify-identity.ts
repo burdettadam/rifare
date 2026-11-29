@@ -7,11 +7,12 @@ import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/frame
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
-  createApiKeysWorkflow, createProductsWorkflow, createRegionsWorkflow,
-  createSalesChannelsWorkflow, createShippingProfilesWorkflow, linkSalesChannelsToApiKeyWorkflow,
-  updateCartWorkflow,
+  addShippingMethodToCartWorkflow, createApiKeysWorkflow, createProductsWorkflow, createRegionsWorkflow,
+  createSalesChannelsWorkflow, createShippingOptionsWorkflow, createShippingProfilesWorkflow, createStockLocationsWorkflow,
+  linkSalesChannelsToApiKeyWorkflow, linkSalesChannelsToStockLocationWorkflow,
+  refreshCartItemsWorkflow, updateCartWorkflow, updateShippingOptionsWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { saveAccountDelivery } from "../storefront/account-cart";
+import { saveAccountDelivery, saveAccountShipping } from "../storefront/account-cart";
 
 const origin = "http://127.0.0.1:19037";
 const issuer = "http://127.0.0.1:19036/auth/v1";
@@ -123,7 +124,8 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     input: { regions: [{ name: "Identity shop US", currency_code: "usd", countries: ["us"], automatic_taxes: false }] },
   });
   const [shopStore] = await container.resolve(Modules.STORE).listStores();
-  let [shippingProfile] = await container.resolve(Modules.FULFILLMENT).listShippingProfiles({ type: "default" });
+  const fulfillment = container.resolve(Modules.FULFILLMENT);
+  let [shippingProfile] = await fulfillment.listShippingProfiles({ type: "default" });
   if (!shippingProfile) {
     const { result } = await createShippingProfilesWorkflow(container).run({
       input: { data: [{ name: "Identity shop default", type: "default" }] },
@@ -131,6 +133,30 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     shippingProfile = result[0];
   }
   await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: keys[0].id, add: [shopChannel.id] } });
+  const { result: [location] } = await createStockLocationsWorkflow(container).run({ input: { locations: [{
+    name: "Synthetic dispatch", address: { country_code: "us", city: "Denver", address_1: "1 Synthetic Dispatch" },
+  }] } });
+  await linkSalesChannelsToStockLocationWorkflow(container).run({ input: { id: location.id, add: [shopChannel.id] } });
+  const shippingSet = await fulfillment.createFulfillmentSets({
+    name: "Identity fixture deliveries", type: "shipping",
+    service_zones: [{ name: "US deliveries", geo_zones: [{ country_code: "us", type: "country" }] }],
+  });
+  const link = container.resolve(ContainerRegistrationKeys.LINK);
+  await link.create([
+    { [Modules.STOCK_LOCATION]: { stock_location_id: location.id }, [Modules.FULFILLMENT]: { fulfillment_set_id: shippingSet.id } },
+    { [Modules.STOCK_LOCATION]: { stock_location_id: location.id }, [Modules.FULFILLMENT]: { fulfillment_provider_id: "manual_manual" } },
+  ]);
+  const { result: [standardRate, expressRate] } = await createShippingOptionsWorkflow(container).run({ input:
+    [{ name: "Fixture Standard", amount: 4.5, returns: false },
+      { name: "Fixture Express", amount: 8.25, returns: false },
+      { name: "Fixture Return", amount: 1, returns: true }].map(({ name, amount, returns }, index) => ({
+      name, price_type: "flat" as const, provider_id: "manual_manual", service_zone_id: shippingSet.service_zones[0].id,
+      shipping_profile_id: shippingProfile.id, type: { label: name, description: "Synthetic local rate", code: `fixture-${index}` },
+      prices: [{ currency_code: "usd", amount }],
+      rules: [{ attribute: "enabled_in_store", operator: "eq" as const, value: "true" },
+        { attribute: "is_return", operator: "eq" as const, value: String(returns) }],
+    })),
+  });
   const { result: [shopProduct, hiddenProduct] } = await createProductsWorkflow(container).run({
     input: { products: [shopChannel, otherChannel].map((channel, index) => ({
       title: `Shop product ${suffix} ${index}`, status: ProductStatus.PUBLISHED, sales_channels: [{ id: channel.id }],
@@ -413,6 +439,14 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     checks.push("shop-review-reuses-native-exact-totals-without-cart-writes");
     const deliveryPath = shopCartPath + "/delivery";
     const deliveryRead = deliveryPath + "?id=" + accountCart.id;
+    const shippingPath = shopCartPath + "/shipping";
+    const shippingRead = shippingPath + "?id=" + accountCart.id;
+    const chooseRate = (rate: { id: string; quote: string }, cookie = shopCookie, requestOrigin?: string) =>
+      request(shippingPath, { method: "POST", body: { cart_id: accountCart.id, option_id: rate.id, quote: rate.quote },
+        cookie, origin: requestOrigin });
+    assert.equal((await request(shippingRead)).status, 401);
+    assert.equal((await request(shippingRead, { cookie: freshSetup })).status, 404);
+    assert.equal((await request(shippingRead, { cookie: shopCookie })).value.state, "address_required");
     const address = { first_name: "Synthetic", last_name: "Buyer", address_1: "1 Fixture Street",
       address_2: "", city: "Denver", province: "co", postal_code: "80201", country_code: "us" };
     const writeDelivery = (input: unknown, cookie = shopCookie, requestOrigin?: string) =>
@@ -467,47 +501,51 @@ export default async function verifyIdentity({ container }: ExecArgs) {
       RIFARE_WEB_ORIGIN: origin, RIFARE_CATALOG_PUBLISHABLE_KEY: keys[0].token,
       RIFARE_SHOP_CART_REGION_ID: shopRegion.id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: shopChannel.id,
     };
-    const previousConfig = Object.entries(faultConfig).map(([name, value]) => {
-      const previous = process.env[name];
-      process.env[name] = value;
-      return [name, previous] as const;
-    });
+    const callAccountRoute = async (handler: typeof saveAccountDelivery, body: object) => {
+      const previousConfig = Object.entries(faultConfig).map(([name, value]) => {
+        const previous = process.env[name];
+        process.env[name] = value;
+        return [name, previous] as const;
+      });
+      let faultStatus = 200;
+      try {
+        await handler({
+          scope: container, auth_context: decode(shopCookie.slice("rifare_shop=".length)),
+          headers: { origin }, query: {}, body: { cart_id: accountCart.id, ...body },
+        } as unknown as AuthenticatedMedusaRequest, {
+          setHeader() { return this; },
+          status(code: number) { faultStatus = code; return this; },
+          end() { return this; },
+          json() { return this; },
+        } as unknown as MedusaResponse);
+        return faultStatus;
+      } finally {
+        for (const [name, previous] of previousConfig) {
+          if (previous === undefined) delete process.env[name];
+          else process.env[name] = previous;
+        }
+      }
+    };
     const expectAddressWriteFailure = async () => {
       writtenAddressId = undefined;
-      let faultStatus = 200;
-      await saveAccountDelivery({
-        scope: container, auth_context: decode(shopCookie.slice("rifare_shop=".length)),
-        headers: { origin }, query: {}, body: { cart_id: accountCart.id, address: faultAddress },
-      } as unknown as AuthenticatedMedusaRequest, {
-        setHeader() { return this; },
-        status(code: number) { faultStatus = code; return this; },
-        end() { return this; },
-        json() { return this; },
-      } as unknown as MedusaResponse);
+      const faultStatus = await callAccountRoute(saveAccountDelivery, { address: faultAddress });
       assert.ok(writtenAddressId, "Fault hook must observe the persisted change");
       assert.equal(faultStatus, 503);
       assert.deepEqual(await postgres("cart_address").select("id").where({ city: faultAddress.city }), []);
       assert.deepEqual((await nativeCartService.listShippingMethods({ cart_id: accountCart.id })).map(({ id }) => id), [oldMethod.id]);
       return writtenAddressId;
     };
+    assert.equal(await expectAddressWriteFailure(), addressRow.id);
+    assert.deepEqual((await request(deliveryRead, { cookie: shopCookie })).value.address, address);
+    await postgres("cart").where({ id: accountCart.id }).update({ shipping_address_id: null });
     try {
-      assert.equal(await expectAddressWriteFailure(), addressRow.id);
-      assert.deepEqual((await request(deliveryRead, { cookie: shopCookie })).value.address, address);
-      await postgres("cart").where({ id: accountCart.id }).update({ shipping_address_id: null });
-      try {
-        const createdAddressId = await expectAddressWriteFailure();
-        assert.notEqual(createdAddressId, addressRow.id);
-        assert.deepEqual(await postgres("cart_address").select("id").where({ id: createdAddressId }), []);
-        const cartAfterFailure = await postgres("cart").select("shipping_address_id").where({ id: accountCart.id }).first();
-        assert.equal(cartAfterFailure.shipping_address_id, null);
-      } finally {
-        await postgres("cart").where({ id: accountCart.id }).update({ shipping_address_id: addressRow.id });
-      }
+      const createdAddressId = await expectAddressWriteFailure();
+      assert.notEqual(createdAddressId, addressRow.id);
+      assert.deepEqual(await postgres("cart_address").select("id").where({ id: createdAddressId }), []);
+      const cartAfterFailure = await postgres("cart").select("shipping_address_id").where({ id: accountCart.id }).first();
+      assert.equal(cartAfterFailure.shipping_address_id, null);
     } finally {
-      for (const [name, previous] of previousConfig) {
-        if (previous === undefined) delete process.env[name];
-        else process.env[name] = previous;
-      }
+      await postgres("cart").where({ id: accountCart.id }).update({ shipping_address_id: addressRow.id });
     }
     checks.push("shop-delivery-restores-prior-address-and-method-after-native-write-failure");
     const movedAddress = { ...address, address_2: "Unit 2" };
@@ -516,6 +554,129 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.deepEqual(await nativeCartService.listShippingMethods({ cart_id: accountCart.id }), []);
     assert.deepEqual(await postgres("cart_address").select("id").where({ address_1: address.address_1 }), [{ id: addressRow.id }]);
     checks.push("shop-delivery-address-is-owned-and-clears-stale-methods-only-on-change");
+    const listRates = async () => {
+      const result = await request(shippingRead, { cookie: shopCookie });
+      assert.equal(result.status, 200);
+      assert.equal(result.headers.get("cache-control"), "no-store");
+      assert.equal(result.value.currency, "usd");
+      assert.deepEqual(Object.keys(result.value).sort(), ["currency", "groups", "options", "state"]);
+      assert.deepEqual(result.value.options.map(({ id, amount }: { id: string; amount: string }) =>
+        [id, amount]).sort(), [[standardRate.id, "4.5"], [expressRate.id, "8.25"]].sort());
+      return result.value.options as { id: string; quote: string; selected: boolean }[];
+    };
+    const beforeShippingQuote = await nativeCartService.retrieveCart(accountCart.id);
+    const [quotedStandard, quotedExpress] = await listRates().then((options) =>
+      [options.find((option) => option.id === standardRate.id)!, options.find((option) => option.id === expressRate.id)!]);
+    assert.deepEqual((await nativeCartService.retrieveCart(accountCart.id)).updated_at, beforeShippingQuote.updated_at);
+    assert.equal((await chooseRate(quotedStandard, freshSetup)).status, 404);
+    assert.equal((await chooseRate(quotedStandard, shopCookie, "omit")).status, 403);
+    assert.equal((await request(shippingPath, { method: "POST", cookie: shopCookie, body: {
+      cart_id: accountCart.id, option_id: quotedStandard.id, quote: quotedStandard.quote, amount: "0",
+    } })).status, 403);
+    assert.deepEqual(await nativeCartService.listShippingMethods({ cart_id: accountCart.id }), []);
+    assert.equal((await chooseRate(quotedStandard)).status, 204);
+    const [selectedStandard] = await nativeCartService.listShippingMethods({ cart_id: accountCart.id });
+    assert.equal(selectedStandard.shipping_option_id, standardRate.id);
+    assert.equal(String(selectedStandard.amount), "4.5");
+    const delivered = await request(reviewUrl, { cookie: shopCookie });
+    assert.equal(delivered.status, 200);
+    assert.equal(delivered.value.shipping_pending, false);
+    assert.equal(delivered.value.totals.shipping_total, "4.5");
+    assert.equal((await chooseRate(quotedExpress)).status, 409);
+    const currentRates = await listRates();
+    const selectedQuote = currentRates.find((option) => option.id === standardRate.id)!;
+    assert.equal(selectedQuote.selected, true);
+    assert.equal((await chooseRate(selectedQuote)).status, 204);
+    assert.deepEqual((await nativeCartService.listShippingMethods({ cart_id: accountCart.id })).map(({ id }) => id), [selectedStandard.id]);
+    const express = currentRates.find((option) => option.id === expressRate.id)!;
+    const updateExpressPrice = (amount: number) => updateShippingOptionsWorkflow(container).run({
+      input: [{ id: expressRate.id, prices: [{ currency_code: "usd", amount }] }],
+    });
+    let pricingFaultActive = true;
+    let newRateWasWritten = false;
+    // The local verifier changes the price between the quote check and the nested native cart write.
+    addShippingMethodToCartWorkflow.hooks.validate(async ({ input }) => {
+      if (pricingFaultActive && input.cart_id === accountCart.id && input.options.some(({ id }) => id === expressRate.id)) {
+        await updateExpressPrice(9.75);
+      }
+    });
+    refreshCartItemsWorkflow.hooks.beforeRefreshingPaymentCollection(async ({ input }) => {
+      if (pricingFaultActive && input.cart_id === accountCart.id) {
+        const methods = await nativeCartService.listShippingMethods({ cart_id: accountCart.id });
+        newRateWasWritten = methods.some(({ shipping_option_id, amount }) => shipping_option_id === expressRate.id && String(amount) === "9.75");
+      }
+    });
+    try {
+      const stalePrice = await callAccountRoute(saveAccountShipping, { option_id: express.id, quote: express.quote });
+      assert.equal(newRateWasWritten, true, "Fault hook must observe the changed rate applied by Medusa");
+      assert.equal(stalePrice, 409);
+      const [restoredMethod, unexpected] = await nativeCartService.listShippingMethods({ cart_id: accountCart.id });
+      assert.equal(unexpected, undefined);
+      assert.equal(restoredMethod.id, selectedStandard.id);
+      assert.deepEqual((await request(reviewUrl, { cookie: shopCookie })).value.totals, delivered.value.totals);
+    } finally {
+      pricingFaultActive = false;
+      await updateExpressPrice(8.25);
+    }
+    checks.push("shop-native-shipping-rejects-and-restores-after-intervening-price-change");
+    assert.equal((await chooseRate(express)).status, 204);
+    const applied = await nativeCartService.listShippingMethods({ cart_id: accountCart.id });
+    assert.deepEqual(applied.map(({ shipping_option_id, amount }) => [shipping_option_id, String(amount)]), [[expressRate.id, "8.25"]]);
+    const [beforeAddressChange] = await listRates();
+    assert.equal((await writeDelivery(address)).status, 204);
+    assert.equal((await chooseRate(beforeAddressChange)).status, 409);
+    assert.deepEqual(await nativeCartService.listShippingMethods({ cart_id: accountCart.id }), []);
+    checks.push("shop-native-shipping-rates-are-owned-and-bound-to-current-cart");
+
+    const { result: [secondProfile] } = await createShippingProfilesWorkflow(container).run({
+      input: { data: [{ name: "Fixture second profile", type: "custom" }] },
+    });
+    const { result: [secondRate] } = await createShippingOptionsWorkflow(container).run({ input: [{
+      name: "Fixture Second Profile", price_type: "flat", provider_id: "manual_manual",
+      service_zone_id: shippingSet.service_zones[0].id, shipping_profile_id: secondProfile.id,
+      type: { label: "Fixture Second Profile", description: "Synthetic second profile", code: "fixture-second-profile" },
+      prices: [{ currency_code: "usd", amount: 3.25 }],
+      rules: [{ attribute: "enabled_in_store", operator: "eq", value: "true" },
+        { attribute: "is_return", operator: "eq", value: "false" }],
+    }] });
+    const { result: [secondProduct] } = await createProductsWorkflow(container).run({ input: { products: [{
+      title: "Fixture second-profile item", status: ProductStatus.PUBLISHED,
+      sales_channels: [{ id: shopChannel.id }], shipping_profile_id: secondProfile.id,
+      options: [{ title: "Size", values: ["One"] }],
+      variants: [{ title: "One", manage_inventory: false, options: { Size: "One" }, prices: [{ currency_code: "usd", amount: 3 }] }],
+    }] } });
+    const mixed = await changeShopCart({ ...addShopItem, cart_id: accountCart.id, variant_id: secondProduct.variants[0].id }, shopCookie);
+    assert.equal(mixed.status, 200);
+    const selectCurrent = async (optionId: string) => {
+      const available = await request(shippingRead, { cookie: shopCookie });
+      assert.equal(available.status, 200);
+      assert.equal(available.value.groups.length, 2);
+      const rate = available.value.options.find(({ id }: { id: string }) => id === optionId);
+      assert.ok(rate);
+      assert.equal((await chooseRate(rate)).status, 204);
+    };
+    await selectCurrent(standardRate.id);
+    const partialReview = await request(reviewUrl, { cookie: shopCookie });
+    assert.equal(partialReview.status, 200);
+    assert.equal(partialReview.value.shipping_pending, true);
+    assert.equal(partialReview.value.totals.shipping_total, "4.5");
+    await selectCurrent(secondRate.id);
+    const completeReview = await request(reviewUrl, { cookie: shopCookie });
+    assert.equal(completeReview.status, 200);
+    assert.equal(completeReview.value.shipping_pending, false);
+    assert.equal(completeReview.value.totals.shipping_total, "7.75");
+    const methodsForBoth = await nativeCartService.listShippingMethods({ cart_id: accountCart.id });
+    const secondMethod = methodsForBoth.find(({ shipping_option_id }) => shipping_option_id === secondRate.id);
+    assert.ok(secondMethod);
+    await selectCurrent(expressRate.id);
+    const replacedMethods = await nativeCartService.listShippingMethods({ cart_id: accountCart.id });
+    assert.deepEqual(replacedMethods.map(({ shipping_option_id }) => shipping_option_id).sort(), [expressRate.id, secondRate.id].sort());
+    assert.ok(replacedMethods.some(({ id }) => id === secondMethod.id));
+    assert.equal((await writeDelivery(movedAddress)).status, 204);
+    const secondItem = mixed.value.cart.items.find(({ title }: { title: string }) => title === secondProduct.title);
+    assert.ok(secondItem);
+    assert.equal((await changeShopCart({ action: "remove", cart_id: accountCart.id, line_id: secondItem.id }, shopCookie)).status, 200);
+    checks.push("shop-shipping-profile-coverage-and-totals-share-the-native-snapshot");
     assert.equal((await request(shopCartPath + "?id=" + guestCart.id, { cookie: shopCookie })).status, 404);
     assert.equal((await changeShopCart({ ...addShopItem, cart_id: guestCart.id }, shopCookie)).status, 404);
     const appended = await changeShopCart({ ...addShopItem, cart_id: accountCart.id }, shopCookie);

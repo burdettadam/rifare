@@ -96,6 +96,12 @@ export function catalogPage(
           <button type="submit" data-cart-action>Save delivery address</button>
         </form>
       </section>
+      <button id="shipping-cart" type="button" hidden>Shipping options</button>
+      <section id="shipping" aria-labelledby="shipping-title" hidden>
+        <h2 id="shipping-title">Shipping options</h2>
+        <p id="shipping-status" role="status"></p>
+        <div id="shipping-groups"></div>
+      </section>
       <button id="review-cart" type="button" hidden>Review totals</button>
       <section id="cart-review" aria-labelledby="cart-review-title" hidden>
         <h2 id="cart-review-title">Current totals</h2>

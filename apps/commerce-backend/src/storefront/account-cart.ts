@@ -1,15 +1,17 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHmac } from "node:crypto";
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { UpdateAddressDTO } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules, remoteQueryObjectFromString } from "@medusajs/framework/utils";
 import type { ModulesSdkUtils } from "@medusajs/framework/utils";
-import { createStep, createWorkflow, StepResponse, transform, when } from "@medusajs/framework/workflows-sdk";
+import { createStep, createWorkflow, StepResponse, transform, when, WorkflowResponse } from "@medusajs/framework/workflows-sdk";
 import {
-  acquireLockStep, addToCartWorkflow, createCartWorkflow, releaseLockStep,
+  acquireLockStep, addShippingMethodToCartWorkflow, addToCartWorkflow, createCartWorkflow,
+  listShippingOptionsForCartWorkflow, releaseLockStep,
   updateCartWorkflow, updateLineItemInCartWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { cartId, currentCustomer, unavailable } from "../cart-context/policy";
-import { observeCart } from "../cart-context/observation";
+import { decimal, observeCart } from "../cart-context/observation";
 import { cartContextConfig } from "../config/local-commerce";
 
 export function shopCartConfig() {
@@ -119,6 +121,7 @@ function cartFailure(res: MedusaResponse, error: unknown) {
   const type = MedusaError.isMedusaError(error) ? error.type : undefined;
   const status = type === MedusaError.Types.UNAUTHORIZED ? 401 :
     type === MedusaError.Types.NOT_FOUND ? 404 :
+    type === MedusaError.Types.CONFLICT ? 409 :
     type === MedusaError.Types.FORBIDDEN || type === MedusaError.Types.INVALID_DATA ? 403 : 503;
   res.status(status).json({ state: "cart_unavailable" });
 }
@@ -246,6 +249,167 @@ const saveDelivery = createWorkflow("rifare-shop-save-delivery", (input: { id: s
   releaseLockStep({ key: input.id });
 });
 
+const shippingOptionId = /^so_[a-zA-Z0-9]{1,100}$/;
+type ShippingChoice = { option_id: string; quote: string };
+type ShippingInput = { id: string; choice?: ShippingChoice };
+
+type ShippingCart = {
+  id: string;
+  currency_code: string;
+  shipping_address?: Partial<DeliveryAddress> & { id: string; updated_at?: string };
+  items: { id: string; title: string; quantity: number; requires_shipping: boolean;
+    variant?: { product?: { shipping_profile?: { id: string } } } }[];
+  shipping_methods: { id: string; shipping_option_id: string; raw_amount: unknown;
+    is_tax_inclusive: boolean }[];
+};
+
+const shippingCartFields = ["id", "currency_code", "items.id", "items.title", "items.quantity", "items.requires_shipping",
+  "items.variant.product.shipping_profile.id", "shipping_address.id", "shipping_address.updated_at",
+  ...deliveryFields.map((name) => `shipping_address.${name}`), "shipping_methods.id", "shipping_methods.shipping_option_id",
+  "shipping_methods.raw_amount", "shipping_methods.is_tax_inclusive"];
+
+async function shippingCart(req: AuthenticatedMedusaRequest, scope: AccountScope, id: string): Promise<ShippingCart> {
+  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
+  const { data: [cart] } = await query.graph({
+    entity: "cart", fields: shippingCartFields, filters: ownedCartFilters(scope, id),
+  }, { cache: { enable: false } });
+  if (!cart || !cart.items?.some((item) => item?.requires_shipping)) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop shipping unavailable");
+  }
+  return cart as ShippingCart;
+}
+
+function shippingProfiles(cart: ShippingCart) {
+  const profiles = new Map<string | undefined, Set<string>>();
+  for (const line of cart.items.filter(({ requires_shipping }) => requires_shipping)) {
+    const id = line.variant?.product?.shipping_profile?.id;
+    const titles = profiles.get(id) ?? new Set<string>();
+    titles.add(line.title);
+    profiles.set(id, titles);
+  }
+  return profiles;
+}
+
+function shippingQuote(cart: ShippingCart, scope: AccountScope, option: {
+  id: string; name: string; profile_id: string; amount: string; tax_inclusive: boolean;
+}) {
+  const secret = process.env.COOKIE_SECRET;
+  if (!secret || secret.length < 32) throw new Error("Missing shop shipping quote key");
+  const address = cart.shipping_address;
+  const context = [
+    cart.id, scope.customer, scope.region, scope.channel, cart.currency_code,
+    address?.id, address?.updated_at, deliveryFields.map((field) => address?.[field]),
+    cart.items.map(({ id, quantity, requires_shipping, variant }) =>
+      [id, quantity, requires_shipping, variant?.product?.shipping_profile?.id]).sort(),
+    cart.shipping_methods.map(({ id, shipping_option_id, raw_amount, is_tax_inclusive }) =>
+      [id, shipping_option_id, decimal(raw_amount), is_tax_inclusive]).sort(),
+    option.id, option.name, option.profile_id, option.amount, option.tax_inclusive,
+  ];
+  return createHmac("sha256", secret).update("rifare-shop-shipping-v1\n").update(JSON.stringify(context)).digest("base64url");
+}
+
+async function availableShipping(req: AuthenticatedMedusaRequest, scope: AccountScope, cart: ShippingCart) {
+  const address = cart.shipping_address;
+  const profiles = shippingProfiles(cart);
+  const groups = [...profiles].map(([id, titles]) => ({ id: id ?? null, items: [...titles] }));
+  if (!address?.first_name || !address.last_name || !address.address_1 || !address.city || !address.country_code) {
+    return { state: "address_required", currency: cart.currency_code, groups, options: [] };
+  }
+  const { result } = await listShippingOptionsForCartWorkflow(req.scope).run({
+    input: { cart_id: cart.id, is_return: false },
+  });
+  const options = result.flatMap((option) => {
+    const { id, name, shipping_profile_id: profile_id } = option;
+    if (option.price_type !== "flat" || option.provider_id !== "manual_manual" || !option.provider?.is_enabled ||
+        option.service_zone?.fulfillment_set?.type !== "shipping" ||
+        !shippingOptionId.test(id) || !profiles.has(profile_id) || option.insufficient_inventory ||
+        !option.calculated_price?.raw_calculated_amount) return [];
+    const amount = decimal(option.calculated_price.raw_calculated_amount);
+    if (amount.startsWith("-")) return [];
+    const rate = { id, name, profile_id, amount, tax_inclusive: Boolean(option.is_tax_inclusive) };
+    const selected = cart.shipping_methods.some((method) => method.shipping_option_id === id &&
+      decimal(method.raw_amount) === amount && method.is_tax_inclusive === rate.tax_inclusive);
+    return [{ ...rate, selected, quote: shippingQuote(cart, scope, rate) }];
+  });
+  return { state: "available", currency: cart.currency_code, groups, options };
+}
+
+function staleShipping() {
+  return new MedusaError(MedusaError.Types.CONFLICT, "Shipping options changed");
+}
+
+const checkShippingStep = createStep("rifare-shop-check-shipping", async ({ id, choice }: ShippingInput) => {
+  await validateAccountCart(true, { id }, id);
+  const { req, scope } = accountWorkflow.getStore()!;
+  const cart = await shippingCart(req, scope, id);
+  const rates = await availableShipping(req, scope, cart);
+  const rate = rates.options.find((option) => option.id === choice?.option_id);
+  if (choice && (!rate || choice.quote !== rate.quote)) throw staleShipping();
+  return new StepResponse({ rates, rate, change: Boolean(choice && rate && !rate.selected) });
+});
+
+const confirmShippingStep = createStep("rifare-shop-confirm-shipping", async (input: {
+  id: string; optionId: string; amount: string; taxInclusive: boolean;
+}) => {
+  const { req, scope } = accountWorkflow.getStore()!;
+  const cart = await shippingCart(req, scope, input.id);
+  const [method, duplicate] = cart.shipping_methods.filter(({ shipping_option_id }) => shipping_option_id === input.optionId);
+  if (!method || duplicate || decimal(method.raw_amount) !== input.amount || method.is_tax_inclusive !== input.taxInclusive) {
+    throw staleShipping();
+  }
+  return new StepResponse();
+});
+
+const accountShipping = createWorkflow("rifare-shop-account-shipping", (input: ShippingInput) => {
+  acquireLockStep({ key: input.id, timeout: 2, ttl: 10 });
+  const checked = checkShippingStep(input);
+  when("shipping-option-changed", { checked }, ({ checked }) => checked.change).then(() => {
+    const selection = transform({ input, checked }, ({ input, checked }) => ({
+      cart_id: input.id, options: [{ id: checked.rate!.id }],
+    }));
+    const applied = addShippingMethodToCartWorkflow.runAsStep({ input: selection });
+    const confirmation = transform({ input, checked, applied }, ({ input, checked }) => ({
+      id: input.id, optionId: checked.rate!.id, amount: checked.rate!.amount, taxInclusive: checked.rate!.tax_inclusive,
+    }));
+    confirmShippingStep(confirmation);
+  });
+  releaseLockStep({ key: input.id });
+  return new WorkflowResponse(checked.rates);
+});
+
+export async function getAccountShipping(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    if (Object.keys(req.query ?? {}).length !== 1 || Object.keys(req.body ?? {}).length) throw unavailable();
+    const id = cartId(req.query.id);
+    const scope = await accountCartScope(req);
+    const { result } = await accountWorkflow.run({ req, scope, id }, () =>
+      accountShipping(req.scope).run({ input: { id } }));
+    res.json(result);
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
+
+export async function saveAccountShipping(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    const origin = new URL(process.env.RIFARE_WEB_ORIGIN ?? "http://127.0.0.1:9000").origin;
+    const data = req.body as Record<string, unknown> | undefined;
+    if (req.headers.origin !== origin || Object.keys(req.query ?? {}).length ||
+        !data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== 3 ||
+        typeof data.option_id !== "string" || !shippingOptionId.test(data.option_id) ||
+        typeof data.quote !== "string" || !/^[a-zA-Z0-9_-]{43}$/.test(data.quote)) throw unavailable();
+    const id = cartId(data.cart_id);
+    const choice = { option_id: data.option_id, quote: data.quote };
+    const scope = await accountCartScope(req);
+    await accountWorkflow.run({ req, scope, id }, () => accountShipping(req.scope).run({ input: { id, choice } }));
+    res.status(204).end();
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
+
 export async function getAccountDelivery(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   res.setHeader("Referrer-Policy", "no-referrer");
   try {
@@ -307,12 +471,13 @@ export async function reviewAccountCart(req: AuthenticatedMedusaRequest, res: Me
     if (Object.keys(query).length !== 1 || Object.keys(req.body ?? {}).length) throw unavailable();
     const id = cartId(query.id);
     const { region, channel } = await accountCartScope(req);
-    const { observed_at, facts } = await observeCart(req, { id, region, channel });
+    const observation = await observeCart(req, { id, region, channel });
+    const { observed_at, facts } = observation;
     const { subtotal, shipping_total, tax_total, discount_total, credit_line_total, total } = facts.totals;
     res.json({
       observed_at,
       currency: facts.currency_code,
-      shipping_pending: facts.items.some(({ requires_shipping }) => requires_shipping) && !facts.shipping_methods.length,
+      shipping_pending: "shipping_pending" in observation ? observation.shipping_pending : facts.items.some((item) => item.requires_shipping),
       totals: { subtotal, shipping_total, tax_total, discount_total, credit_line_total, total },
     });
   } catch (error) {
