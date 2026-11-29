@@ -223,6 +223,28 @@ If a request is refused after a backward clock step, keep its original
 operation and inspect the clock and retained timestamps before retrying.
 [Local clock regression evidence](../work/records/MEDUSA-HTTPS-STAGING-01.md#clock-regression-during-native-qualification)
 
+### Docker staging image
+
+Build the standalone image from a clean Rifare checkout. Supply the staging
+origin, database URL and session secrets through the runtime environment.
+
+```sh
+docker build -t rifare-staging:local .
+```
+
+The image runs as the unprivileged Node user. Mount catalog media at
+`/srv/rifare/server/static` and keep private uploads on a separate mount
+at `/srv/rifare/private-uploads`. Run database migrations as a one-off
+invocation of `node run.mjs db:migrate` with the migration role. Start
+the service with the separate runtime role.
+
+Medusa listens on loopback inside the container. A proxy or tunnel origin
+that reaches it needs the same network namespace. For the Cloudflare
+deployment, keep the origin listener private, configure restricted Access
+at the assigned HTTPS hostname, and verify forwarded host and HTTPS
+headers using that route. Keep the Medusa and database ports unpublished.
+[Cloudflare Tunnel routing](https://developers.cloudflare.com/tunnel/concepts/routing/)
+
 ### Nginx staging example
 
 For a dedicated Nginx HTTPS listener, put this example in the `http` context.
