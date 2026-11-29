@@ -527,6 +527,20 @@ export default class OperationJournalService {
     });
   }
 
+  async readCheckoutApprovalDecision(commandId: string, context: AdmissionContext, origin: string) {
+    return this.withCurrentOriginal(commandId, context, async (tx, row, configuration) => {
+      if (row.state !== "awaiting_authority") throw conflict();
+      if (!row.final_response_bytes) return;
+      if (!row.final_claimed_at) throw conflict();
+      const { selected } = await this.retainedProofSubmission(row);
+      if (JSON.parse(selected.bytes.toString()).origin !== origin) throw conflict();
+      const bound = await this.bindFinalResponse(row, Buffer.from(row.final_response_bytes));
+      requireCommandCartMatch(selected.original,
+        await readLockedCartFacts(tx, row.cart_id, configuration.merchant, configuration.verifiedContext));
+      return { decision: bound.response.result.decision, receipt_retained: row.receipt_bytes !== null };
+    });
+  }
+
   private async bindFinalResponse(row: JournalRow, bytes: Uint8Array, recovered?: boolean) {
     const encoded = await this.retainedFinalization(row), { codec } = await authorityAdapters();
     if (row.final_response_bytes && "sha256:" + createHash("sha256").update(row.final_response_bytes).digest("hex") !== row.final_response_digest) throw conflict();

@@ -6,8 +6,12 @@ import type { Socket } from "node:net";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExecArgs } from "@medusajs/framework/types";
+import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { Modules } from "@medusajs/framework/utils";
+import { createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow } from "@medusajs/medusa/core-flows";
 import { nativeReceiptFixture, bytes } from "./native-receipt-fixture";
 import { authorityAdapters } from "../modules/operation-journal/authority-assets";
+import { recoverCheckoutApproval, shopCheckoutAuthority } from "../storefront/checkout-approval";
 
 /** Actual native owner + explicit mTLS composition with genuine synthetic C7/C8
  * signatures. The peer is a diagnostic, never a connected provider or VP verifier. */
@@ -147,6 +151,47 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       const result = await session.finalize(finalHandle); assert.equal(result.decision, "PERMIT"); assert.equal(result.execution_authorized, false);
       await assert.rejects(session.finalize(finalHandle)); assert.equal(finalCalls, 1);
     });
+    const { result: [shopKey] } = await createApiKeysWorkflow(container).run({ input: { api_keys: [
+      { title: "C9 shop status", type: "publishable", created_by: "rifare-local-verification" },
+    ] } });
+    const channel = fixture.context.salesChannelIds[0];
+    await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: shopKey.id, add: [channel] } });
+    const { region_id } = await container.resolve(Modules.CART).retrieveCart(original.cart.id, { select: ["region_id"] });
+    assert.ok(region_id);
+    const shopResult = async (receiptVerifier?: unknown) => {
+      const settings = { RIFARE_SHOP_CART_REGION_ID: region_id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: channel,
+        RIFARE_CATALOG_PUBLISHABLE_KEY: shopKey.token };
+      const previous = Object.entries(settings).map(([name]) => [name, process.env[name]] as const);
+      Object.assign(process.env, settings);
+      try {
+        const req = { body: { command_id: original.command.command_id }, query: {},
+          headers: { origin: new URL(process.env.RIFARE_WEB_ORIGIN!).origin },
+          auth_context: { ...fixture.context.actor, auth_provider: "external-oidc" },
+          scope: { resolve: (key: string) => key === shopCheckoutAuthority ?
+            async () => ({ transport: client, verifier: fixture.requestVerifier, receiptVerifier }) : container.resolve(key) },
+        } as unknown as AuthenticatedMedusaRequest;
+        const result: { status?: number; body?: unknown } = {};
+        const reply = {
+          setHeader: () => reply,
+          status: (status: number) => { result.status = status; return reply; },
+          json: (body: unknown) => { result.body = body; return reply; },
+        };
+        await recoverCheckoutApproval(req, reply as unknown as MedusaResponse);
+        return result;
+      } finally {
+        for (const [name, value] of previous) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+      }
+    };
+    await check("shop-keeps-unverified-PERMIT-pending-without-provider-I-O", async () => {
+      const before = await original.row(), count = requests.length;
+      assert.deepEqual(await shopResult(fixture.verifier), { status: 202,
+        body: { state: "approval_verification_pending", command_id: original.command.command_id } });
+      assert.equal(requests.length, count);
+      assert.deepEqual(await original.row(), before);
+    });
     await check("new-session-recovers-original-final-and-admits-only-correlated-signed-receipt", async () => {
       session.close(); client.close(); client = new wire.PublicDelegatedUseClient(config);
       session = await reopen();
@@ -155,6 +200,16 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       const observed = await session.recoverReceipt(), after = await original.row(); assert.equal(observed.execution_authorized, false);
       assert.equal(after.final_command_uuid, before.final_command_uuid); assert.equal(after.final_response_bytes, before.final_response_bytes);
       assert.equal(after.receipt_bytes, compactReceipt!.toString()); assert.equal(after.state, "awaiting_authority");
+    });
+    await check("shop-reports-recorded-approval-only-with-current-receipt-verification", async () => {
+      const before = await original.row(), count = requests.length;
+      assert.deepEqual(await shopResult(), { status: 202,
+        body: { state: "approval_verification_pending", command_id: original.command.command_id } });
+      assert.equal((await shopResult({ verified: true })).status, 409);
+      assert.deepEqual(await shopResult(fixture.verifier), { status: 202,
+        body: { state: "approval_recorded", command_id: original.command.command_id } });
+      assert.equal(requests.length, count);
+      assert.deepEqual(await original.row(), before);
     });
     await check("configured-origin-must-match-C7-before-proof-intent-or-I-O", async () => {
       const another = await fixture.makeOriginal(), wrong = new wire.PublicDelegatedUseClient({ ...config, origin: "https://foreign.invalid" });

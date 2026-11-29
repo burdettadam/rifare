@@ -22,6 +22,13 @@ export const shopCartScript = `
     const approvalStatus = document.querySelector("#cart-approval-status");
     const approvalPath = "/shop/account/cart/approval";
     const approvalId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const approvalMessages = {
+      awaiting_approval: "Approval request is ready. Checkout is awaiting approval.",
+      recovery_required: "The request could not be confirmed. Check the existing request for this cart.",
+      approval_declined: "Approval was declined.",
+      approval_verification_pending: "Checkout is waiting for a verified approval receipt.",
+      approval_recorded: "Approval was recorded. Checkout is still pending.",
+    };
 
     function approvalStorageKey(id) {
       return "rifare-checkout-approval:" + cartStorageScope + ":" + id;
@@ -259,11 +266,10 @@ export const shopCartScript = `
         }
         if (response.status !== 202) throw new Error();
         const result = await response.json();
-        if (result.command_id !== commandId || !["awaiting_approval", "recovery_required"].includes(result.state)) throw new Error();
+        if (result.command_id !== commandId || !Object.hasOwn(approvalMessages, result.state)) throw new Error();
         if (read !== deliveryRead) return;
         clearCheckoutPreview();
-        approvalMessage(result.state === "awaiting_approval" ? "Approval request is ready. Checkout is awaiting approval." :
-          "The request could not be confirmed. Check the existing request for this cart.");
+        approvalMessage(approvalMessages[result.state]);
       } catch {
         if (read !== deliveryRead) return;
         requestApproval.hidden = recovering || checkoutExpectation !== preview || preview.expires_at <= Date.now();
