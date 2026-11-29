@@ -179,6 +179,12 @@ can query PostgreSQL and 503 with `{"ready":false}` on failure or timeout.
 Responses are uncached. Use this check alongside authenticated Admin and
 commerce hold checks at cutover and after rollback.
 
+Verify that the application host and PostgreSQL clocks stay aligned with
+their configured time source throughout the hosted checkout rehearsal.
+If a request is refused after a backward clock step, keep its original
+operation and inspect the clock and retained timestamps before retrying.
+[Local clock regression evidence](../work/records/MEDUSA-HTTPS-STAGING-01.md#clock-regression-during-native-qualification)
+
 ### Nginx staging example
 
 For a dedicated Nginx HTTPS listener, put this example in the `http` context.
