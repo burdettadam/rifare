@@ -108,6 +108,12 @@ export const shopIdentityScript = `
         try {
           const response = await fetch("/shop/account", { method: "POST", redirect: "error" });
           if (!response.ok) throw new Error();
+          if (accountCart) {
+            document.querySelector("main").hidden = true;
+            accountStatus.textContent = "";
+            location.replace(shopUrl(offset, undefined, false));
+            return;
+          }
           identityStatus.textContent = "Signed out of Rifare.";
           await showAccount();
         } catch {

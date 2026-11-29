@@ -144,11 +144,11 @@ export function catalogPage(
     let offset = Number.isSafeInteger(initialOffset) && initialOffset >= 0 && initialOffset % limit === 0
       ? initialOffset : 0;
 
-    function shopUrl(pageOffset, productId) {
+    function shopUrl(pageOffset, productId, useAccountCart = accountCart) {
       const query = new URLSearchParams();
       if (pageOffset) query.set("offset", pageOffset);
       if (productId) query.set("product", productId);
-      if (accountCart) query.set("basket", "account");
+      if (useAccountCart) query.set("basket", "account");
       return query.size ? "/shop?" + query : "/shop";
     }
 
