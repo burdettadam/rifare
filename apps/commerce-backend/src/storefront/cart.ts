@@ -12,6 +12,7 @@ export const shopCartScript = `
     });
     let cartBusy = false;
     let recoveryBusy = false;
+    let deliveryRead = 0;
 
     function updateCartLink() {
       if (!cartEnabled) return;
@@ -110,7 +111,11 @@ export const shopCartScript = `
       const subtotal = document.querySelector("#cart-subtotal");
       const items = cart?.items ?? [];
       const review = document.querySelector("#review-cart");
+      const delivery = document.querySelector("#delivery-cart");
+      clearDelivery();
       document.querySelector("#cart-review").hidden = true;
+      delivery.hidden = !accountCart || !items.some(({ requires_shipping }) => requires_shipping);
+      delivery.onclick = () => cartAction(() => showDelivery(cart.id));
       review.hidden = !accountCart || !items.length || document.body.dataset.cartReview !== "true";
       review.onclick = () => cartAction(() => reviewCart(cart.id));
       lines.replaceChildren(...items.map((item) => {
@@ -128,6 +133,57 @@ export const shopCartScript = `
       }
       status.textContent = items.length ? "" : "Your cart is empty.";
       document.querySelector("#cart").hidden = false;
+    }
+
+    function clearDelivery() {
+      deliveryRead++;
+      document.querySelector("#delivery").hidden = true;
+      const form = document.querySelector("#delivery-form");
+      form.hidden = true;
+      form.onsubmit = null;
+      form.reset();
+    }
+
+    async function showDelivery(id) {
+      clearDelivery();
+      const read = deliveryRead;
+      const panel = document.querySelector("#delivery");
+      const form = document.querySelector("#delivery-form");
+      const message = document.querySelector("#delivery-status");
+      panel.hidden = false;
+      form.hidden = true;
+      message.textContent = "Loading delivery address…";
+      try {
+        const response = await fetch("/shop/account/cart/delivery?" + new URLSearchParams({ id }), { redirect: "error" });
+        if (!response.ok) throw new Error();
+        const { address, countries } = await response.json();
+        if (read !== deliveryRead) return;
+        const country = form.elements.namedItem("country_code");
+        const placeholder = new Option("Select a country", "");
+        country.replaceChildren(placeholder, ...countries.map(({ code, name }) => new Option(name, code)));
+        for (const [field, value] of Object.entries(address)) form.elements.namedItem(field).value = value;
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          return cartAction(async () => {
+            document.querySelector("#cart-review").hidden = true;
+            message.textContent = "Saving delivery address…";
+            try {
+              const response = await fetch("/shop/account/cart/delivery", {
+                method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+                body: JSON.stringify({ cart_id: id, address: Object.fromEntries(new FormData(form)) }),
+              });
+              if (!response.ok) throw new Error();
+              message.textContent = "Delivery address saved.";
+            } catch {
+              message.textContent = "The address change could not be confirmed. Reopen the delivery address to check.";
+            }
+          });
+        };
+        form.hidden = false;
+        message.textContent = "";
+      } catch {
+        message.textContent = "Delivery address could not load. Try again.";
+      }
     }
 
     async function reviewCart(id) {
@@ -165,6 +221,7 @@ export const shopCartScript = `
     async function removeLine(cartId, lineId) {
       await cartAction(async () => {
         document.querySelector("#cart-review").hidden = true;
+        clearDelivery();
         if (!/^[a-zA-Z0-9_-]{1,128}$/.test(lineId) || !await readCart(cartId)) throw new Error();
         const response = accountCart
           ? await accountCartChange({ action: "remove", cart_id: cartId, line_id: lineId })

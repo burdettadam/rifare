@@ -35,6 +35,13 @@ lock. Guest claiming requires a current guest-ownership check at the write
 boundary. The shop's account cart starts with a new native cart created for the
 current signed-in customer. Its existing-cart mutations recheck ownership and
 scope inside Medusa's lock and refuse linked orders or payment collections.
+An account cart with shippable items can save an inline delivery address.
+The shop checks the country against the cart's region and clears shipping
+methods when the address changes. An identical save preserves the current
+selection. The shop refuses to overwrite an address shared with another
+cart or a billing address. If the native update fails after writing,
+compensation restores the original address or removes the newly created
+address before restoring the shipping methods.
 Existing completion, payment mutations,
 public order/return and payment-hook holds remain unchanged.
 

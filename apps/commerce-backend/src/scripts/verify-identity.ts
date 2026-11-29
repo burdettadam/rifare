@@ -3,12 +3,15 @@ import { spawn } from "node:child_process";
 import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
+import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { ExecArgs } from "@medusajs/framework/types";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createApiKeysWorkflow, createProductsWorkflow, createRegionsWorkflow,
   createSalesChannelsWorkflow, createShippingProfilesWorkflow, linkSalesChannelsToApiKeyWorkflow,
+  updateCartWorkflow,
 } from "@medusajs/medusa/core-flows";
+import { saveAccountDelivery } from "../storefront/account-cart";
 
 const origin = "http://127.0.0.1:19037";
 const issuer = "http://127.0.0.1:19036/auth/v1";
@@ -408,9 +411,111 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     const afterReview = await nativeCartService.retrieveCart(accountCart.id);
     assert.deepEqual(afterReview.updated_at, owned.updated_at);
     checks.push("shop-review-reuses-native-exact-totals-without-cart-writes");
+    const deliveryPath = shopCartPath + "/delivery";
+    const deliveryRead = deliveryPath + "?id=" + accountCart.id;
+    const address = { first_name: "Synthetic", last_name: "Buyer", address_1: "1 Fixture Street",
+      address_2: "", city: "Denver", province: "co", postal_code: "80201", country_code: "us" };
+    const writeDelivery = (input: unknown, cookie = shopCookie, requestOrigin?: string) =>
+      request(deliveryPath, { method: "POST", body: { cart_id: accountCart.id, address: input }, cookie, origin: requestOrigin });
+    assert.equal((await request(deliveryRead)).status, 401);
+    assert.equal((await request(deliveryRead, { cookie: freshSetup })).status, 404);
+    assert.equal((await writeDelivery(address, freshSetup)).status, 404);
+    assert.equal((await writeDelivery(address, shopCookie, "omit")).status, 403);
+    assert.equal((await writeDelivery({ ...address, id: "ca_no_reference" })).status, 403);
+    const postgres = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+    await postgres("cart").where({ id: accountCart.id }).update({ shipping_address_id: null });
+    assert.equal((await writeDelivery(address)).status, 204);
+    const savedAddress = await request(deliveryRead, { cookie: shopCookie });
+    assert.equal(savedAddress.status, 200);
+    assert.equal(savedAddress.headers.get("cache-control"), "no-store");
+    assert.deepEqual(savedAddress.value.address, address);
+    assert.deepEqual(savedAddress.value.countries.map(({ code }: { code: string }) => code), ["us"]);
+    await nativeCartService.addShippingMethods({
+      cart_id: accountCart.id, name: "Synthetic previous delivery", amount: 4,
+    });
+    const oldMethods = await nativeCartService.listShippingMethods({ cart_id: accountCart.id });
+    assert.equal(oldMethods.length, 1);
+    const [oldMethod] = oldMethods;
+    assert.equal((await writeDelivery({ ...address, country_code: "zz" })).status, 403);
+    assert.equal((await writeDelivery(address)).status, 204);
+    assert.deepEqual((await nativeCartService.listShippingMethods({ cart_id: accountCart.id })).map(({ id }) => id), [oldMethod.id]);
+    const faultAddress = { ...address, city: "Synthetic rollback fixture", address_2: "After write" };
+    const beforeFault = await nativeCartService.retrieveCart(accountCart.id, { relations: ["shipping_address"] });
+    const [addressRow] = await postgres("cart_address").select("id").where({ address_1: address.address_1 });
+    assert.equal(addressRow.id, beforeFault.shipping_address?.id);
     const guestCart = await nativeCartService.createCarts({
       region_id: shopRegion.id, sales_channel_id: shopChannel.id, currency_code: "usd",
     });
+    await postgres("cart").where({ id: guestCart.id }).update({ billing_address_id: addressRow.id });
+    try {
+      assert.equal((await writeDelivery(faultAddress)).status, 403, "A shared address must not be overwritten");
+      assert.deepEqual((await request(deliveryRead, { cookie: shopCookie })).value.address, address);
+      assert.deepEqual((await nativeCartService.listShippingMethods({ cart_id: accountCart.id })).map(({ id }) => id), [oldMethod.id]);
+    } finally {
+      await postgres("cart").where({ id: guestCart.id }).update({ billing_address_id: null });
+    }
+    let writtenAddressId: string | undefined;
+    // This hook is local to the verifier process. The compiled HTTP child keeps its production hooks.
+    updateCartWorkflow.hooks.cartUpdated(async () => {
+      const written = await nativeCartService.retrieveCart(accountCart.id, { relations: ["shipping_address"] });
+      assert.equal(written.shipping_address?.city, faultAddress.city);
+      assert.deepEqual(await nativeCartService.listShippingMethods({ cart_id: accountCart.id }), []);
+      writtenAddressId = written.shipping_address?.id;
+      throw new Error("SHOP_DELIVERY_VERIFY_AFTER_WRITE");
+    });
+    const faultConfig = {
+      RIFARE_WEB_ORIGIN: origin, RIFARE_CATALOG_PUBLISHABLE_KEY: keys[0].token,
+      RIFARE_SHOP_CART_REGION_ID: shopRegion.id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: shopChannel.id,
+    };
+    const previousConfig = Object.entries(faultConfig).map(([name, value]) => {
+      const previous = process.env[name];
+      process.env[name] = value;
+      return [name, previous] as const;
+    });
+    const expectAddressWriteFailure = async () => {
+      writtenAddressId = undefined;
+      let faultStatus = 200;
+      await saveAccountDelivery({
+        scope: container, auth_context: decode(shopCookie.slice("rifare_shop=".length)),
+        headers: { origin }, query: {}, body: { cart_id: accountCart.id, address: faultAddress },
+      } as unknown as AuthenticatedMedusaRequest, {
+        setHeader() { return this; },
+        status(code: number) { faultStatus = code; return this; },
+        end() { return this; },
+        json() { return this; },
+      } as unknown as MedusaResponse);
+      assert.ok(writtenAddressId, "Fault hook must observe the persisted change");
+      assert.equal(faultStatus, 503);
+      assert.deepEqual(await postgres("cart_address").select("id").where({ city: faultAddress.city }), []);
+      assert.deepEqual((await nativeCartService.listShippingMethods({ cart_id: accountCart.id })).map(({ id }) => id), [oldMethod.id]);
+      return writtenAddressId;
+    };
+    try {
+      assert.equal(await expectAddressWriteFailure(), addressRow.id);
+      assert.deepEqual((await request(deliveryRead, { cookie: shopCookie })).value.address, address);
+      await postgres("cart").where({ id: accountCart.id }).update({ shipping_address_id: null });
+      try {
+        const createdAddressId = await expectAddressWriteFailure();
+        assert.notEqual(createdAddressId, addressRow.id);
+        assert.deepEqual(await postgres("cart_address").select("id").where({ id: createdAddressId }), []);
+        const cartAfterFailure = await postgres("cart").select("shipping_address_id").where({ id: accountCart.id }).first();
+        assert.equal(cartAfterFailure.shipping_address_id, null);
+      } finally {
+        await postgres("cart").where({ id: accountCart.id }).update({ shipping_address_id: addressRow.id });
+      }
+    } finally {
+      for (const [name, previous] of previousConfig) {
+        if (previous === undefined) delete process.env[name];
+        else process.env[name] = previous;
+      }
+    }
+    checks.push("shop-delivery-restores-prior-address-and-method-after-native-write-failure");
+    const movedAddress = { ...address, address_2: "Unit 2" };
+    assert.equal((await writeDelivery(movedAddress)).status, 204);
+    assert.deepEqual((await request(deliveryRead, { cookie: shopCookie })).value.address, movedAddress);
+    assert.deepEqual(await nativeCartService.listShippingMethods({ cart_id: accountCart.id }), []);
+    assert.deepEqual(await postgres("cart_address").select("id").where({ address_1: address.address_1 }), [{ id: addressRow.id }]);
+    checks.push("shop-delivery-address-is-owned-and-clears-stale-methods-only-on-change");
     assert.equal((await request(shopCartPath + "?id=" + guestCart.id, { cookie: shopCookie })).status, 404);
     assert.equal((await changeShopCart({ ...addShopItem, cart_id: guestCart.id }, shopCookie)).status, 404);
     const appended = await changeShopCart({ ...addShopItem, cart_id: accountCart.id }, shopCookie);

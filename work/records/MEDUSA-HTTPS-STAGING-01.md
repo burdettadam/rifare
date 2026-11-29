@@ -75,6 +75,30 @@ fixture. The old totals disappeared when removal started, and stayed
 hidden after the successful mutation response was withheld. The first
 fixture omitted a shipping profile. Both disposable databases were retired.
 
+The delivery-address increment uses Medusa's locked account-cart workflow.
+The first native fault probe found that an inline address without an ID
+created a replacement row and left its reference in place on failure.
+A separate attempt to attach a precreated row by ID received a duplicate
+address error from Medusa. The revised path provisions a first cart address
+through Medusa's inline update using only the country, then updates that
+exact row. Later changes reuse the address after checking that no other
+cart or billing field references it. Compensation restores the previous
+address or deletes the exact first-address row before restoring methods.
+
+The standalone build and all 163 development checks passed at `2d98d62`.
+The compiled verifier passed 42 checks on local PostgreSQL. It observed
+the native write before injecting a failure, verified that an existing
+address and method were restored, and checked that a failed first save left
+no new address row or cart reference. Shared address updates were refused
+and later successful edits reused the same row. Chromium at 375 px
+reopened a committed address after its response was withheld, without
+replaying the write. The disposable database and fixture processes were
+retired. Crashes and privileged concurrent imports were outside this run.
+
+Carrier and rate selection still need a native fixture with a fulfillment
+zone and provider. Checkout qualification also needs the account and
+payment boundaries tested after delivery selection.
+
 ## Staging profile and prior rehearsals
 
 The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs
