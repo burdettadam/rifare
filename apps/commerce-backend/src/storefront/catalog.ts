@@ -1,4 +1,6 @@
-export function catalogPage(key: string, nonce: string) {
+import { shopCartScript } from "./cart";
+
+export function catalogPage(key: string, nonce: string, cart?: { region: string; channel: string }) {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -8,7 +10,8 @@ export function catalogPage(key: string, nonce: string) {
   :root { font: 100%/1.5 system-ui, sans-serif; color: #21332b; background: #f7f8f2; }
   body { margin: 0; }
   header { padding: 1rem max(1.25rem, calc((100vw - 72rem) / 2)); border-bottom: 1px solid #cdd6ca;
-    background: #e9efe5; font-weight: 700; letter-spacing: .03em; }
+    background: #e9efe5; font-weight: 700; letter-spacing: .03em;
+    display: flex; justify-content: space-between; gap: 1rem; }
   main { box-sizing: border-box; max-width: 76rem; margin: auto; padding: 2.5rem 1.25rem; }
   h1 { font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1.1; margin: 0 0 1rem; overflow-wrap: anywhere; }
   p { margin: 0 0 1rem; }
@@ -21,6 +24,10 @@ export function catalogPage(key: string, nonce: string) {
   #details img { margin-block: 0 1.25rem; }
   #description { white-space: pre-wrap; }
   #back { display: inline-block; margin-bottom: 1rem; }
+  #variants:has(button), #cart-items { list-style: none; margin: 0 0 1rem; padding: 0; }
+  :is(#variants, #cart-items) li:has(button) { display: flex; gap: 1rem; align-items: center;
+    justify-content: space-between; flex-wrap: wrap; padding-block: .75rem; border-bottom: 1px solid #cdd6ca; }
+  #cart { max-width: 46rem; overflow-wrap: anywhere; }
   a { color: #294c3c; text-underline-offset: .18em; }
   nav { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
   button { font: inherit; color: #fff; background: #294c3c; border: 1px solid #294c3c;
@@ -29,13 +36,14 @@ export function catalogPage(key: string, nonce: string) {
   button:disabled { color: #40534a; background: #e9efe5; border-color: #a3b1a7; cursor: default; }
   [hidden] { display: none; }
 </style>
-<body data-publishable-key="${key}">
-  <header>Rifare</header>
+<body data-publishable-key="${key}" data-cart-region="${cart?.region ?? ""}" data-cart-channel="${cart?.channel ?? ""}">
+  <header><span>Rifare</span><a id="cart-link" href="/shop?cart=1" hidden>Cart</a></header>
   <main>
     <a id="back" href="/shop" hidden>Back to shop</a>
     <h1>Shop</h1>
     <noscript><p>Enable JavaScript to browse the catalog.</p></noscript>
     <p id="status" role="status"></p>
+    <p id="cart-status" role="status" hidden></p>
     <div id="details" hidden>
       <p id="description" hidden></p>
       <section aria-labelledby="variants-heading" hidden>
@@ -43,6 +51,10 @@ export function catalogPage(key: string, nonce: string) {
         <ul id="variants"></ul>
       </section>
     </div>
+    <section id="cart" aria-label="Shopping cart" hidden>
+      <ul id="cart-items" aria-label="Cart items"></ul>
+      <p id="cart-subtotal" hidden></p>
+    </section>
     <ul id="products" aria-label="Products"></ul>
     <nav aria-label="Catalog pages" hidden>
       <button type="button" id="previous">Previous</button>
@@ -100,13 +112,19 @@ export function catalogPage(key: string, nonce: string) {
       return item;
     }
 
-    function storeRequest(path, query) {
+    function storeRequest(path, query, method = "GET", body) {
+      const headers = { "x-publishable-api-key": key };
+      if (body) headers["content-type"] = "application/json";
       return fetch(path + "?" + query, {
-        headers: { "x-publishable-api-key": key },
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
         credentials: "omit",
         redirect: "error",
       });
     }
+
+    ${shopCartScript}
 
     async function showProduct(productId) {
       const back = document.querySelector("#back");
@@ -118,7 +136,8 @@ export function catalogPage(key: string, nonce: string) {
       }
       status.textContent = "Loading product…";
       try {
-        const query = new URLSearchParams({ fields: "id,title,description,thumbnail,variants.title" });
+        const query = new URLSearchParams({ fields: "id,title,description,thumbnail,variants.id,variants.title" });
+        if (cartEnabled) query.set("sales_channel_id", cartChannel);
         const response = await storeRequest("/store/products/" + encodeURIComponent(productId), query);
         if (response.status === 404) {
           status.textContent = "This product is unavailable.";
@@ -138,9 +157,10 @@ export function catalogPage(key: string, nonce: string) {
         }
         const variants = product.variants ?? [];
         if (variants.length) {
-          const items = variants.map(({ title }) => {
+          const items = variants.map(({ id, title }) => {
             const item = document.createElement("li");
             item.textContent = title;
+            if (cartEnabled) item.append(cartButton("Add to cart", "Add " + title + " to cart", () => addVariant(id)));
             return item;
           });
           document.querySelector("#variants").replaceChildren(...items);
@@ -160,6 +180,7 @@ export function catalogPage(key: string, nonce: string) {
       previous.disabled = next.disabled = true;
       status.textContent = "Loading products…";
       const query = new URLSearchParams({ fields: "id,title,thumbnail", order: "id", limit, offset: requestedOffset });
+      if (cartEnabled) query.set("sales_channel_id", cartChannel);
       try {
         const response = await storeRequest("/store/products", query);
         if (!response.ok) throw new Error();
@@ -167,6 +188,7 @@ export function catalogPage(key: string, nonce: string) {
         list.replaceChildren(...products.map((product) => productCard(product, requestedOffset)));
         offset = requestedOffset;
         history.replaceState(null, "", shopUrl(offset));
+        updateCartLink();
         status.textContent = products.length
           ? "Showing " + (offset + 1) + "–" + (offset + products.length) + " of " + count + " products"
           : "No products are available.";
@@ -184,7 +206,8 @@ export function catalogPage(key: string, nonce: string) {
 
     previous.addEventListener("click", () => loadPage(offset - limit));
     next.addEventListener("click", () => loadPage(offset + limit));
-    if (params.has("product")) showProduct(params.get("product"));
+    if (cartEnabled && params.get("cart") === "1") showCart();
+    else if (params.has("product")) showProduct(params.get("product"));
     else loadPage(offset);
   </script>
 </body>

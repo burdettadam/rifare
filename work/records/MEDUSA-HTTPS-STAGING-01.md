@@ -36,6 +36,17 @@ different-channel product received 404 from the native detail endpoint.
 An invalid product ID showed the unavailable state without making a Store API
 request. The browser and disposable databases were retired.
 
+With the optional region and channel configured, the compiled guest cart
+rehearsal added a variant, retained its native quantity and subtotal on
+reload, and removed the line. A withheld add response produced an
+uncertain-result message and no automatic replay. The next read showed the
+committed quantity. Synthetic completed or out-of-context responses were
+discarded, and denied session-storage access stopped the write.
+Native checkout and payment routes returned the existing 503 hold.
+PostgreSQL contained zero orders, payment collections, or reservations.
+The disposable database and process were retired. This covers local cart
+preparation and leaves hosted sign-in, cart association, and purchase open.
+
 ## Staging profile and prior rehearsals
 
 The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs
