@@ -174,6 +174,23 @@ temporary directory owned by the runtime user with mode 0700 worked in the
 [read-only runtime rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#unprivileged-read-only-runtime).
 Keep the proxy private key and migration credentials out of the runtime.
 
+For the first staging Admin or a new receiving operator, use the native
+invitation command from the compiled server directory with the staging
+runtime environment after migrations.
+
+```sh
+npm run user -- --email receiving-operator@example.invalid --invite
+```
+
+Run it in a private operator session because the CLI prints an invitation
+token. Give the operator the invitation through the approved credential
+channel. They open it at the assigned HTTPS origin under
+`/app/invite?token=<invite_token>` and set their own password in Admin.
+Use `LOG_LEVEL=info` on the serving process and keep the staging proxy
+access log path-only. Verify the token stays out of the application and
+ingress logs. Confirm the new operator can sign in and read the catalog.
+[Medusa user command](https://docs.medusajs.com/resources/medusa-cli/commands/user)
+
 For staging catalog images, mount a writable data directory at `static`
 inside the compiled server directory. Medusa stores public files there and
 returns URLs under the staging HTTPS origin. Keep this directory with the
@@ -283,8 +300,9 @@ that the runtime cannot alter the journal, change migration history, or invoke
 its owner-only maintenance functions. See the
 [receiving-operator rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#receiving-operator-database-restore).
 
-Keep receiving ingress private while establishing Admin access. Bootstrap the
-receiving operator and verify a fresh sign-in. Use Medusa user management to
+Keep receiving ingress private while establishing Admin access. Use the
+native invitation above when the receiving operator needs a new account.
+Verify a fresh sign-in. Use Medusa user management to
 retire restored accounts approved for removal. Rotate the application's session
 secrets before opening ingress. Check that retired logins and prior sessions
 are refused, and that the receiving operator can still sign in and read the
