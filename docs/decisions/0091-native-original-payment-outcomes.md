@@ -98,6 +98,13 @@ than migrating the original to another native payment. Keep C10's strict origina
 principal/currency checks; native order totals may legitimately change after credit
 lines and are reported separately from the original paid principal.
 
+Medusa's bulk refund workflow can reference the original payment ID in an order
+transaction. The snapshot includes these refund transactions after checking the
+same order and currency. An individual refund counts as matched only when a live
+transaction names that refund ID and has the exact negative amount. The
+payment-referenced transaction and the reported order credit can help an
+operator investigate the original outcome.
+
 ## Qualified local profile and temporal limit
 
 Qualified source82cc0199ba13603d10dbe51b4ba83ec387ffce36 executes the99-file compiled
