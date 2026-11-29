@@ -1,5 +1,22 @@
 # Medusa HTTPS staging candidate
 
+## Current compiled candidate
+
+The exact post-renewal source at `6a8e73e` built the standalone backend,
+Admin, and all nine shared authority modules. The runtime builder verified
+103 Admin entry assets. The compiled lockfile matched the source lockfile
+byte for byte, so the existing offline-installed dependencies were reused.
+Selected output fingerprints are retained with the local build evidence.
+
+The compiled identity verifier passed all 29 checks against a disposable
+PostgreSQL database and a synthetic provider. A separate loopback run with
+the staging profile migrated a fresh database and returned 200 for health
+and Admin. Checkout completion with a disposable Store key returned the
+503 identity hold. Both databases and their test processes were retired.
+The current build still needs hosted HTTPS and connected-provider checks.
+
+## Staging profile and prior rehearsals
+
 The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs
 the compiled backend and Admin on loopback with a loopback PostgreSQL
 database. The configured HTTPS origin is shared by Admin, Store and auth.
