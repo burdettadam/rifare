@@ -937,3 +937,18 @@ proxy key and migration credentials were absent from the runtime. All four
 temporary containers and their artifact, media and toolchain volumes were
 retired. The hosted runtime and storage still require qualification.
 [Node.js 22.22.0 release and checksums](https://nodejs.org/en/blog/release/v22.22.0)
+
+### Docker staging image
+
+The Docker Desktop build from `8fc0fbc` produced a standalone Medusa image.
+The runtime ran as UID 1000. A disposable PostgreSQL instance shared the
+application network namespace, with separate migration and runtime
+logins. Health, readiness and the Admin shell returned 200, and anonymous
+Admin catalog access returned 401. The runtime did not contain the source
+directory or local environment files. All 165 development checks passed.
+
+The first fixture attempt observed the passing HTTP checks but checked
+container removal too early. The rerun waited for removal and confirmed
+both temporary containers were retired. The local image is retained for
+the staging deployment and can be retired when its replacement is
+qualified. Hosted database and Cloudflare ingress verification are pending.
