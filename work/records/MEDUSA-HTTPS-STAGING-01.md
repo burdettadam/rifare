@@ -110,6 +110,16 @@ passed with the correct character. Disposable databases and fixture processes
 were retired. Calculated carrier and checkout payment qualification remain
 open.
 
+The shop's **Keep guest cart** action transfers the browser's proof-bound
+guest cart under the native lock after sign-in. The 47-check compiled run
+used disposable PostgreSQL and a synthetic OIDC peer. It preserved the
+native cart and line IDs, resolved two competing accounts to one owner,
+and verified that queued guest reads and edits refused after transfer.
+Chromium rejected a stale handoff after a second tab changed the guest
+cookie, then reopened a claimed cart through account recovery when the
+success response was withheld. The temporary database and test runtime
+were retired. Hosted acceptance remains open.
+
 ## Staging profile and prior rehearsals
 
 The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs

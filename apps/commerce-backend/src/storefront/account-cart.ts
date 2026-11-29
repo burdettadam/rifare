@@ -1,19 +1,20 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac } from "node:crypto";
-import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type { AuthenticatedMedusaRequest, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { UpdateAddressDTO } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules, remoteQueryObjectFromString } from "@medusajs/framework/utils";
 import type { ModulesSdkUtils } from "@medusajs/framework/utils";
 import { createStep, createWorkflow, StepResponse, transform, when, WorkflowResponse } from "@medusajs/framework/workflows-sdk";
 import {
   acquireLockStep, addShippingMethodToCartWorkflow, addToCartWorkflow, createCartWorkflow,
-  listShippingOptionsForCartWorkflow, releaseLockStep,
+  listShippingOptionsForCartWorkflow, releaseLockStep, transferCartCustomerWorkflow,
   updateCartWorkflow, updateLineItemInCartWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { cartId, currentCustomer, unavailable } from "../cart-context/policy";
 import { checkStoreCartWrite } from "../cart-context/store-access";
 import { decimal, observeCart } from "../cart-context/observation";
 import { cartContextConfig } from "../config/local-commerce";
+import { issueGuestCartProof, verifiedGuestCart } from "./guest-cart-proof";
 
 export function shopCartConfig() {
   const region = process.env.RIFARE_SHOP_CART_REGION_ID;
@@ -27,11 +28,9 @@ const cartFields = ["id", "region_id", "sales_channel_id", "completed_at", "curr
 const variantId = /^variant_[a-zA-Z0-9]{1,100}$/;
 const lineId = /^cali_[a-zA-Z0-9]{1,100}$/;
 
-async function accountCartScope(req: AuthenticatedMedusaRequest) {
+async function storeCartScope(req: MedusaRequest) {
   const config = shopCartConfig();
   if (!config) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop cart unavailable");
-  const customer = req.auth_context?.auth_provider === "external-oidc" && await currentCustomer(req);
-  if (!customer) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Customer reauthentication required");
   await req.scope.resolve(Modules.REGION).retrieveRegion(config.region, { select: ["id"] });
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
   const { data } = await query.graph({
@@ -41,7 +40,14 @@ async function accountCartScope(req: AuthenticatedMedusaRequest) {
   }, { cache: { enable: false } });
   if (data.length !== 1 || data[0].type !== "publishable" || data[0].revoked_at ||
       !data[0].sales_channels?.some((entry) => entry?.id === config.channel)) throw unavailable();
-  return { ...config, customer };
+  return config;
+}
+
+async function accountCartScope(req: AuthenticatedMedusaRequest) {
+  if (!shopCartConfig()) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shop cart unavailable");
+  const customer = req.auth_context?.auth_provider === "external-oidc" && await currentCustomer(req);
+  if (!customer) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Customer reauthentication required");
+  return { ...await storeCartScope(req), customer };
 }
 
 type AccountScope = Awaited<ReturnType<typeof accountCartScope>>;
@@ -114,7 +120,7 @@ createCartWorkflow.hooks.setPricingContext(async ({ additional_data, customerDat
   return new StepResponse();
 });
 
-async function requireStoreVariant(req: AuthenticatedMedusaRequest, id: string, channel: string) {
+async function requireStoreVariant(req: MedusaRequest, id: string, channel: string) {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant", fields: ["id", "product.status", "product.sales_channels.id"], filters: { id },
   }, { cache: { enable: false } });
@@ -129,6 +135,117 @@ function cartFailure(res: MedusaResponse, error: unknown) {
     type === MedusaError.Types.CONFLICT ? 409 :
     type === MedusaError.Types.FORBIDDEN || type === MedusaError.Types.INVALID_DATA ? 403 : 503;
   res.status(status).json({ state: "cart_unavailable" });
+}
+
+const guestNotFound = () => new MedusaError(MedusaError.Types.NOT_FOUND, "Guest cart unavailable");
+
+function requireShopOrigin(req: MedusaRequest) {
+  const origin = new URL(process.env.RIFARE_WEB_ORIGIN ?? "http://127.0.0.1:9000").origin;
+  if (req.headers.origin !== origin) throw unavailable();
+}
+
+async function guestCartView(req: MedusaRequest, scope: Awaited<ReturnType<typeof storeCartScope>>, id: string) {
+  return req.scope.resolve(Modules.LOCKING).execute(id, async () => {
+    const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
+    const { data: [cart] } = await query.graph({
+      entity: "cart", fields: cartFields,
+      filters: { id, customer_id: null, region_id: scope.region, sales_channel_id: scope.channel, completed_at: null },
+    }, { cache: { enable: false } });
+    if (!cart) throw guestNotFound();
+    const current = await req.scope.resolve(Modules.CART).retrieveCart(id, {
+      select: ["id", "customer_id", "completed_at", "region_id", "sales_channel_id"],
+    });
+    if (current.customer_id != null || current.completed_at || current.region_id !== scope.region ||
+        current.sales_channel_id !== scope.channel) throw guestNotFound();
+    return { cart };
+  }, { timeout: 2 });
+}
+
+export async function getShopGuestCart(req: MedusaRequest, res: MedusaResponse) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    if (Object.keys(req.query ?? {}).length || Object.keys(req.body ?? {}).length) throw unavailable();
+    const scope = await storeCartScope(req);
+    const id = await verifiedGuestCart(req, scope);
+    if (!id) throw guestNotFound();
+    res.json(await guestCartView(req, scope, id));
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
+
+export async function createShopGuestCart(req: MedusaRequest, res: MedusaResponse) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    requireShopOrigin(req);
+    const data = req.body as Record<string, unknown> | undefined;
+    if (Object.keys(req.query ?? {}).length || !data || typeof data !== "object" || Array.isArray(data) ||
+        Object.keys(data).length !== 1 || typeof data.variant_id !== "string" || !variantId.test(data.variant_id)) throw unavailable();
+    const scope = await storeCartScope(req);
+    await requireStoreVariant(req, data.variant_id, scope.channel);
+    const { result } = await createCartWorkflow(req.scope).run({ input: {
+      region_id: scope.region, sales_channel_id: scope.channel, items: [{ variant_id: data.variant_id, quantity: 1 }],
+    } });
+    const view = await guestCartView(req, scope, result.id);
+    await issueGuestCartProof(res, result.id, scope);
+    res.status(201).json(view);
+  } catch (error) {
+    cartFailure(res, error);
+  }
+}
+
+const validateGuestClaim = createStep("rifare-shop-validate-guest-claim", async (id: string) => {
+  const expected = accountWorkflow.getStore();
+  if (!expected || expected.id !== id) throw unavailable();
+  const { req } = expected;
+  const scope = await accountCartScope(req);
+  if (scope.customer !== expected.scope.customer || scope.region !== expected.scope.region ||
+      scope.channel !== expected.scope.channel || await verifiedGuestCart(req, scope) !== id) throw unavailable();
+  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
+  const [{ data: [cart] }, { data: orders }] = await Promise.all([
+    query.graph({ entity: "cart", fields: [
+      "id", "customer_id", "email", "payment_collection.id", "shipping_methods.id", "billing_address.id",
+      "shipping_address.*", "credit_lines.id",
+    ], filters: { id, region_id: scope.region, sales_channel_id: scope.channel, completed_at: null } }, { cache: { enable: false } }),
+    query.graph({ entity: "order_cart", fields: ["order_id"], filters: { cart_id: id } }, { cache: { enable: false } }),
+  ]);
+  if (!cart || (cart.customer_id != null && cart.customer_id !== scope.customer)) throw guestNotFound();
+  // An earlier successful transfer is recovered by the same account without replaying it.
+  if (cart.customer_id === scope.customer) return new StepResponse({ transfer: false, customer: scope.customer });
+  if (cart.payment_collection?.id || orders.length || cart.email || cart.shipping_methods?.length ||
+      cart.billing_address?.id || cart.credit_lines?.length || (cart.shipping_address &&
+        Object.entries(cart.shipping_address).some(([field, value]) =>
+          !["id", "country_code", "created_at", "updated_at", "deleted_at"].includes(field) && value != null && value !== ""))) throw unavailable();
+  return new StepResponse({ transfer: true, customer: scope.customer });
+});
+
+const claimGuestCart = createWorkflow("rifare-shop-claim-guest-cart", ({ id }: { id: string }) => {
+  acquireLockStep({ key: id, timeout: 2, ttl: 10 });
+  const checked = validateGuestClaim(id);
+  when("unclaimed-guest-cart", { checked }, ({ checked }) => checked.transfer).then(() => {
+    const input = transform({ id, checked }, ({ id, checked }) => ({ id, customer_id: checked.customer }));
+    transferCartCustomerWorkflow.runAsStep({ input });
+  });
+  releaseLockStep({ key: id });
+});
+
+export async function claimShopGuestCart(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  try {
+    requireShopOrigin(req);
+    const data = req.body as Record<string, unknown> | undefined;
+    if (Object.keys(req.query ?? {}).length || !data || typeof data !== "object" || Array.isArray(data) ||
+        Object.keys(data).length !== 1) throw unavailable();
+    const id = cartId(data.cart_id);
+    const scope = await accountCartScope(req);
+    if (await verifiedGuestCart(req, scope) !== id) throw guestNotFound();
+    await accountWorkflow.run({ req, scope, id }, () => claimGuestCart(req.scope).run({ input: { id } }));
+    res.json(await accountCartView(req, await accountCartScope(req), id));
+  } catch (error) {
+    cartFailure(res, error);
+  }
 }
 
 const deliveryFields = ["first_name", "last_name", "address_1", "address_2", "city", "province", "postal_code", "country_code"] as const;

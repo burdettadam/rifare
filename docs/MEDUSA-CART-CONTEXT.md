@@ -38,9 +38,13 @@ owner or channel changes during the request.
 `POST /store/carts/:id/customer` cannot perform a transfer. Requests reaching its
 hold receive HTTP 503; native authentication/current-association checks may refuse
 earlier. The installed transfer workflow reads the cart before taking its write
-lock. Guest claiming requires a current guest-ownership check at the write
-boundary. The shop's account cart starts with a new native cart created for the
-current signed-in customer. Its existing-cart mutations recheck ownership and
+lock. The separate shop handoff checks a server-issued HttpOnly cookie, the
+expected cart ID and the current signed-in customer. It holds the native cart
+lock across eligibility checking and ownership transfer. Only an open, unowned
+cart without contact details, shipping methods, credits, an order or payment
+collection can transfer. A same-account retry reads the original result.
+The shop can also create a new native cart for the current signed-in customer.
+Its existing-cart mutations recheck ownership and
 scope inside Medusa's lock and refuse linked orders or payment collections.
 An account cart with shippable items can save an inline delivery address.
 The shop checks the country against the cart's region and clears shipping
