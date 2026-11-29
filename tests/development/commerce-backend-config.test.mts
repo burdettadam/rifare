@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -78,7 +79,7 @@ test("staging serves native file URLs on its HTTPS origin with separate private 
   const files = config.modules.find(module => module.resolve === "@medusajs/medusa/file");
   const options = files?.options?.providers[0].options;
   assert.equal(options?.backend_url, env.RIFARE_WEB_ORIGIN + "/static");
-  assert.match(String(options?.private_upload_dir), /[\\/]private-uploads$/);
+  assert.equal(options?.private_upload_dir, join(process.cwd(), "..", "private-uploads"));
   assert.ok(localCommerceConfig(valid()).modules.every(module => module.resolve !== "@medusajs/medusa/file"));
 });
 

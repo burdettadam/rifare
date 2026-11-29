@@ -202,7 +202,7 @@ export function localCommerceConfig(env: Environment) {
       resolve: "@medusajs/medusa/file",
       options: { providers: [{
         resolve: "@medusajs/medusa/file-local", id: "local",
-        options: { backend_url: web.origin + "/static", private_upload_dir: join(process.cwd(), "private-uploads") },
+        options: { backend_url: web.origin + "/static", private_upload_dir: join(process.cwd(), "..", "private-uploads") },
       }] },
     }] : []), ...(testNativeExecution === "fenced-system" ? [{
       resolve: "@medusajs/medusa/payment", options: { providers: [{

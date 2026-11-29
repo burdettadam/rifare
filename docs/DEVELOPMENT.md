@@ -179,7 +179,7 @@ inside the compiled server directory. Medusa stores public files there and
 returns URLs under the staging HTTPS origin. Keep this directory with the
 staging data when backing up, restoring, or switching application versions.
 The Nginx example serves common raster image formats on this prefix. Keep
-`private-uploads` separate from `static` and all public routes. Mount it
+`private-uploads` beside the compiled server directory, outside all public routes. Mount it
 separately only when qualifying a workflow that needs private storage.
 
 At the selected host, verify the listener is private, the proxy serves the
