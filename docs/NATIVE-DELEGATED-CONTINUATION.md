@@ -94,6 +94,12 @@ status stays bound to the current cart and the retained provider origin.
 The route returns the status and original ID only. Checkout stays pending
 until native commerce execution has its own authorization.
 
+For a claimed execution with an uncertain outcome, the shop keeps the
+original request available after reload, including when the cart has
+closed. The local fenced checkout path can report a recorded order after
+matching the original completed cart, order and native payment authorization.
+The check reads the journal and native records without calling a provider.
+
 Both routes require a server-owned `rifareShopCheckoutAuthority` resolver.
 Rifare has no default registration. Deployment must supply the customer-to-grant
 mapping and a matching enrolled transport and pinned request verifier. The

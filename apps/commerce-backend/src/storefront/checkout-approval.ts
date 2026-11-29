@@ -95,6 +95,11 @@ export async function recoverCheckoutApproval(req: AuthenticatedMedusaRequest, r
     const commandId = data.command_id;
     if (Object.keys(data).length !== 1 || typeof commandId !== "string" || !originalId.test(commandId)) throw unavailable();
     const { scope, context, resolve, journal } = await approvalContext(req);
+    const execution = await journal.readCheckoutExecutionStatus(commandId, context);
+    if (execution) {
+      res.status(202).json({ state: execution, command_id: commandId });
+      return;
+    }
     const { authority_start, request_retained } = await journal.prepareRecovery(commandId, context);
     if (!authority_start?.correlation) throw authorityUnavailable();
     const binding = await resolve(Object.freeze({ actor: context.actor, channel: scope.channel, commandId,

@@ -28,6 +28,8 @@ export const shopCartScript = `
       approval_declined: "Approval was declined.",
       approval_verification_pending: "Checkout is waiting for a verified approval receipt.",
       approval_recorded: "Approval was recorded. Checkout is still pending.",
+      checkout_unconfirmed: "The checkout outcome is still uncertain. Check the existing request for an update.",
+      order_recorded: "Your order was recorded.",
     };
 
     function approvalStorageKey(id) {
@@ -146,7 +148,7 @@ export const shopCartScript = `
       });
     }
 
-    function renderCart(cart) {
+    function renderCart(cart, approvalCartId = cart?.id) {
       const lines = document.querySelector("#cart-items");
       const subtotal = document.querySelector("#cart-subtotal");
       const items = cart?.items ?? [];
@@ -164,8 +166,8 @@ export const shopCartScript = `
       review.onclick = () => cartAction(() => reviewCart(cart.id));
       checkout.hidden = review.hidden;
       checkout.onclick = () => cartAction(() => reviewCheckout(cart.id));
-      recoverApproval.hidden = !approvalEnabled || !cart || !pendingApproval(cart.id);
-      recoverApproval.onclick = () => cartAction(() => contactApproval(cart.id, true));
+      recoverApproval.hidden = !approvalEnabled || !approvalCartId || !pendingApproval(approvalCartId);
+      recoverApproval.onclick = () => cartAction(() => contactApproval(approvalCartId, true));
       approvalMessage(recoverApproval.hidden ? "" : "Check the existing approval request for this cart.");
       lines.replaceChildren(...items.map((item) => {
         const line = document.createElement("li");
@@ -509,16 +511,17 @@ export const shopCartScript = `
         const id = savedCartId();
         const localCart = id ? await readCart(id) : undefined;
         const cart = localCart ?? (!accountCart ? await browserGuestCart() : undefined);
-        if (id && !cart) sessionStorage.removeItem(cartStorageKey);
+        const pendingCart = approvalEnabled && id && pendingApproval(id) ? id : undefined;
+        if (id && !cart && !pendingCart) sessionStorage.removeItem(cartStorageKey);
         if (cart && cart.id !== id) sessionStorage.setItem(cartStorageKey, cart.id);
-        renderCart(cart);
+        renderCart(cart, pendingCart);
         if (accountCart) {
           const find = document.querySelector("#find-account-carts");
           find.hidden = false;
           find.onclick = () => showSavedAccountCarts();
           if (!cart) {
             status.textContent = "";
-            await showSavedAccountCarts();
+            if (!pendingCart) await showSavedAccountCarts();
           }
         }
       } catch {
