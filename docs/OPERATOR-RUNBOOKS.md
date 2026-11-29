@@ -9,10 +9,10 @@ each own their respective configuration and credentials.
 ## Application or database unavailable
 
 1. Check `GET /health` and `GET /ready` at the configured HTTPS origin.
-   Readiness returns 200 when Medusa can query PostgreSQL and 503 on database failure
-   or timeout. If both checks fail, inspect the reverse proxy and the
-   loopback listener. Preserve the affected revision, observed times and
-   HTTP statuses.
+   If only readiness fails, verify the configured database, migration state
+   and runtime role's read access to the product and operation tables.
+   If both checks fail, inspect the reverse proxy and the loopback listener.
+   Preserve the affected revision, observed times and HTTP statuses.
 2. After recovery, verify anonymous Admin access returns 401. Sign in
    as the staging operator, read a known catalog record, and verify that
    checkout, payment, refund and cancellation still return their 503 holds

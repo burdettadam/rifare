@@ -13,7 +13,10 @@ function databaseReady(postgres: Postgres) {
       // Knex's query timeout starts after connection acquisition. Keep at most
       // one probe active even if waiting for the pool outlasts the HTTP deadline.
       void Promise.resolve()
-        .then(() => postgres.raw("SELECT 1").timeout(2_000))
+        .then(() => postgres.raw(
+          "SELECT product.id, journal.original_command_uuid " +
+          "FROM public.product AS product CROSS JOIN public.rifare_operation AS journal LIMIT 0",
+        ).timeout(2_000))
         .then(() => resolve(true), () => resolve(false))
         .finally(() => {
           clearTimeout(deadline);

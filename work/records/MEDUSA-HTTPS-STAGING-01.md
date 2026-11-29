@@ -576,6 +576,21 @@ Rifare had one primary checkout and zero linked worktrees. This exercise
 covered readiness during a stalled local database and recovery after
 resumption. Hosted cutover and physical durability remain open.
 
+At `cc5a2bc`, the compiled readiness route checked read access to the native
+product and Rifare operation tables with the serving role. A healthy empty
+journal returned 200. In the disposable PostgreSQL 16.14 and Nginx fixture,
+a missing product column, a missing operation table, and removal of the
+runtime role's journal read privilege each returned an uncached 503.
+Liveness stayed at 200. Restoring each schema element or privilege recovered
+readiness without cycling Medusa. Six concurrent probes returned uncached
+503 while PostgreSQL was paused. Readiness returned 200 after it resumed.
+
+The first attempt stopped in the reused smoke fixture while it waited for
+an unrelated browser signal. The rerun removed that wait. All 165
+development checks and 30 HTTPS smoke checks passed. Independent authority
+and regression source reviews cleared the bounded read probe. All
+disposable containers and temporary build outputs were retired.
+
 ### PostgreSQL write-ahead log recovery
 
 The exact `7f082f7` standalone build ran on Linux amd64 behind Nginx with
