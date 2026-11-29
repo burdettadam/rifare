@@ -106,7 +106,7 @@ See [common lifecycle](COMMON-RETURN-LIFECYCLE.md),
 [independent runtimes](INDEPENDENT-RETURN-RUNTIMES.md),
 [compatibility](COMPATIBILITY-LIMITS.md),
 [merchant transfer](MERCHANT-PORTABILITY.md),
-[operator runbooks](OPERATOR-RUNBOOKS.md), and
+[historical SQLite runbooks](https://github.com/burdettadam/rifare/blob/9b2fbec0e2d831e0b5e26254d01df5c844327b69/docs/OPERATOR-RUNBOOKS.md), and
 [installation/upgrade](INSTALL-UPGRADE.md), [recovery/load](RECOVERY-LOAD.md),
 [release security](RELEASE-SECURITY.md), [privacy coverage](PRIVACY-COVERAGE.md),
 and [accessible workflows](ACCESSIBLE-WORKFLOWS.md),
