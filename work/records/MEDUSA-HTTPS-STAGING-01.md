@@ -29,6 +29,13 @@ The catalog setup uses Medusa's native channel filtering. The
 [development guide](../../docs/DEVELOPMENT.md#customer-catalog) records
 the single-channel behavior. Hosted storefront and purchase checks remain open.
 
+The product detail increment passed the compiled browser rehearsal. A product
+opened from page two showed its description as text and its Medusa variant
+name. Back to shop returned to page two. Direct links to a draft and a
+different-channel product received 404 from the native detail endpoint.
+An invalid product ID showed the unavailable state without making a Store API
+request. The browser and disposable databases were retired.
+
 ## Staging profile and prior rehearsals
 
 The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs

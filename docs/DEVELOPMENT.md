@@ -69,11 +69,13 @@ this public key and requests products directly from the native Store API.
 Use the same origin for the page and Store API. Leave the variable unset when
 the catalog should be unavailable.
 
-The page shows published product titles and thumbnails with native Medusa
-catalog filtering. Medusa applies its sales-channel filter when there is
-more than one channel. Keep products outside the public catalog unpublished
-on single-channel installations. Before enabling the catalog on staging,
-verify its visible products using the selected key.
+The catalog shows published product titles and thumbnails. Product links
+open a shareable detail page with the description and variant names.
+Back to shop returns to the originating catalog page. Both views
+use Medusa's native filtering. The list applies Medusa's channel filter
+when there is more than one channel. Keep products outside the public
+catalog unpublished on single-channel installations. Before enabling the
+catalog on staging, verify its visible products using the selected key.
 
 ## HTTPS staging candidate
 
