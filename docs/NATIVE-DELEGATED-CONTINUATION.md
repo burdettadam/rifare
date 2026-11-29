@@ -82,6 +82,14 @@ context. A prepared-only original with a lost transient ticket remains pending.
 Missing original bytes, an unclaimed intent or an absent provider result cannot
 mint a new proof identity, signer, command or automatic retry.
 
+For a lost proof acknowledgement, the credential owner can call
+`recoverShopCheckoutProof(scope, commandId, context, exactProof)` on the server.
+It uses the configured binding and validates the committed dispatch claim and
+exact digest before retrieving the original challenge. It sends only the exact
+retained proof form and records the correlated acknowledgement. The caller
+retains custody of its proof bytes. After acknowledgement is recorded, use the
+regular server continuation if the original request still verifies.
+
 The first closed acknowledgement retains original submission ID, challenge, compact
 proof digest and provider receive time atomically. Per-transport `recovered` does
 not enter that semantic identity. Changed historical identity/time is refused.

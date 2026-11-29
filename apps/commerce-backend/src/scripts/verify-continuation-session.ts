@@ -15,7 +15,7 @@ import { createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow } from "@medus
 import { nativeReceiptFixture, bytes } from "./native-receipt-fixture";
 import { authorityAdapters } from "../modules/operation-journal/authority-assets";
 import { recoverCheckoutApproval, shopCheckoutAuthority } from "../storefront/checkout-approval";
-import { openShopCheckoutContinuation, runShopCheckoutApproval, shopAuthorityResolver } from "../storefront/checkout-authority-config";
+import { openShopCheckoutContinuation, recoverShopCheckoutProof, runShopCheckoutApproval, shopAuthorityResolver } from "../storefront/checkout-authority-config";
 
 /** Actual native owner + explicit mTLS composition with genuine synthetic C7/C8
  * signatures. The peer is a diagnostic, never a connected provider or VP verifier. */
@@ -33,6 +33,7 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
   let original: Awaited<ReturnType<typeof fixture.makeOriginal>>;
   let ack: any, finalResponse: any, compactReceipt: Buffer | undefined;
   let dropFinalReply = false;
+  let dropProofReply = false;
   let proofCalls = 0, finalCalls = 0, applicationBytes = 0;
   const serve = async (request: IncomingMessage, response: ServerResponse) => {
     const chunks: Buffer[] = []; let count = 0;
@@ -48,6 +49,7 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       assert.deepEqual(JSON.parse(form.get("vp_token")!), { machine: [proof.toString()] }); proofCalls++;
       if (!ack) ack = { submission_id: randomUUID(), challenge_id: original.challenge, proof_digest: proofDigest,
         received_at: new Date(await fixture.clock()).toISOString(), recovered: false };
+      if (dropProofReply) { response.destroy(); return; }
       response.end(JSON.stringify({ ...ack, recovered: proofCalls > 1 })); return;
     }
     const command = codec.encodeDelegatedCommand(raw);
@@ -487,6 +489,57 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         assert.equal(afterResume.state, "awaiting_authority");
       } finally {
         ({ original, ack, finalResponse, compactReceipt, proofCalls, finalCalls } = previous);
+      }
+    });
+    await check("shop-server-recovers-lost-proof-acknowledgement-with-exact-custodied-bytes", async () => {
+      const previous = { original, ack, proofCalls, finalCalls };
+      original = await fixture.makeOriginal();
+      ack = undefined; proofCalls = finalCalls = 0;
+      const scopeWith = (transport: unknown) => ({ resolve: (key: string) => key === shopCheckoutAuthority ?
+        async () => ({ transport, verifier: fixture.requestVerifier }) : container.resolve(key) } as typeof container);
+      const scope = scopeWith(client);
+      const commandId = original.command.command_id;
+      const wrong = new wire.PublicDelegatedUseClient({ ...config, origin: "https://127.0.0.1:" + address.port });
+      let first: Awaited<ReturnType<typeof fixture.journal.openRetainedContinuation>> | undefined;
+      try {
+        first = await fixture.journal.openRetainedContinuation(commandId, fixture.context,
+          client, fixture.requestVerifier, fixture.verifier);
+        const challenge = await first.recover(), handle = await first.prepareProof(proof);
+        const before = requests.length;
+        await assert.rejects(recoverShopCheckoutProof(scope, commandId, fixture.context, proof));
+        assert.equal(requests.length, before);
+        dropProofReply = true;
+        try { await assert.rejects(first.submitProof(handle, challenge)); } finally { dropProofReply = false; }
+        first.close();
+        const interrupted = await original.row(), count = requests.length;
+        assert.ok(interrupted.proof_claimed_at);
+        assert.equal(interrupted.proof_submission_bytes, null);
+        assert.equal(proofCalls, 1);
+        await assert.rejects(recoverShopCheckoutProof(scope, commandId, fixture.context, Buffer.from("a.b.c")));
+        await assert.rejects(recoverShopCheckoutProof(scopeWith(wrong), commandId, fixture.context, proof));
+        await assert.rejects(recoverShopCheckoutProof(scope, commandId, {
+          ...fixture.context, actor: { ...fixture.context.actor, actor_id: "cus_unrelated" },
+        }, proof));
+        assert.equal(requests.length, count);
+        assert.deepEqual(await original.row(), interrupted);
+        const input = Buffer.from(proof);
+        const recovered = recoverShopCheckoutProof(scope, commandId, fixture.context, input);
+        input.fill(0);
+        const observed = await recovered, retained = await original.row();
+        assert.equal(observed.submission_id, ack.submission_id);
+        assert.equal(observed.presentation_verified, false);
+        assert.equal(observed.execution_authorized, false);
+        assert.equal(requests.length, count + 2);
+        assert.deepEqual(requests[count + 1].raw, requests[count - 1].raw);
+        assert.equal(retained.proof_claimed_at.getTime(), interrupted.proof_claimed_at.getTime());
+        assert.ok(retained.proof_submission_bytes);
+        assert.equal(retained.final_command_uuid, null);
+        assert.equal(finalCalls, 0);
+        await assert.rejects(recoverShopCheckoutProof(scope, commandId, fixture.context, proof));
+        assert.equal(requests.length, count + 2);
+      } finally {
+        first?.close(); wrong.close();
+        ({ original, ack, proofCalls, finalCalls } = previous);
       }
     });
     await check("retired-C7-trust-does-not-invent-current-verification-for-identical-proof-recovery", async () => {
