@@ -132,10 +132,11 @@ and 29 historical payment checks on Linux amd64 with PostgreSQL 16.14.
 This covered lost proof and FINALIZE acknowledgements, concurrent payment
 observation, deferred commit, fresh-process recovery, and privacy
 refusals. A preceding rerun passed all 29 payment checks on `9fa7ef1`.
-Other attempts stopped at different currentness guards. The diagnostic
-sampling captured no backward PostgreSQL clock step, so the cause of
-those intermittent refusals remains unresolved. All disposable containers
-and temporary mounts were retired.
+Other attempts stopped at different currentness guards. A subsequent
+diagnostic run captured a backward PostgreSQL timestamp in the proof
+guard on this Docker Desktop environment. The [staging work record](../work/records/MEDUSA-HTTPS-STAGING-01.md#clock-regression-during-native-qualification)
+records the measured refusal and distinguishes the other intermittent
+failures. All disposable containers and temporary mounts were retired.
 
 At `dec6464`, `npm audit --omit=dev --json` for the standalone server
 received HTTP 200 from the public npm advisories endpoint, exited 0,

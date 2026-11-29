@@ -598,3 +598,29 @@ All three fixture containers and temporary mounts were retired. Rifare
 had one primary checkout and zero linked worktrees. The database used
 temporary memory-backed storage. Host power loss and durability of the
 selected deployment storage remain open.
+
+### Clock regression during native qualification
+
+A disposable diagnostic build from development `09a6ccf` logged numerical
+clock differences at existing refusal boundaries. The compiled proof guard
+refused one request when the current PostgreSQL timestamp was 807 ms earlier
+than its verification timestamp. The digest and nonce still matched and the
+request had 116.386 seconds remaining. This identifies the guard's reason
+for that refusal. A separate continuation attempt also stopped on the
+retained-request time floor before that boundary had a diagnostic.
+
+In the Docker Desktop WSL2 container, the Node wall clock recorded ten
+backward steps of 635 to 834 ms while its monotonic clock advanced.
+The concurrent Windows sample observed no backward step in 4,832 samples.
+The Linux clock samplers ended when the fixture was retired. These
+observations do not identify which clock adjustment mechanism caused
+the steps.
+
+All three diagnostic payment runs completed 29 observations each. The
+future-payment timestamp was deliberately refused by the privacy and
+currentness suite on every run. Earlier intermittent payment failures
+remain recorded. The separate unmodified build qualification is in the
+[standalone runtime review](../../docs/QUALIFICATION.md#standalone-runtime-dependency-review).
+The diagnostic code was private and the disposable containers, databases,
+and build mounts were retired. Rifare had one primary checkout and zero
+linked worktrees. Verify time behavior again on the assigned staging host.
