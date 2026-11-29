@@ -7,6 +7,13 @@ import { PinnedRequestVerifier } from "./request-verifier";
 import { NativeReceiptVerifier } from "./receipt-verifier";
 
 type Context = Parameters<OperationJournalService["admit"]>[1];
+/** A signer transfers ownership of its returned proof buffer. */
+type ManagedProofSigner = (request: Readonly<{
+  commandId: string;
+  requestDigest: string;
+  expiresAt: number;
+  compactRequest: Uint8Array;
+}>, signal: AbortSignal) => Promise<Uint8Array>;
 const unavailable = (): never => { throw new Error("NATIVE_CONTINUATION_UNAVAILABLE"); };
 
 /** Internal server composition. Credential custody supplies exact proof bytes;
@@ -66,7 +73,9 @@ async function bindContinuation(journal: OperationJournalService, captured: Cont
   const proofs = new WeakMap<object, { prepared: PreparedProofAssociation; ticket: string | null }>();
   const forms = new Set<PreparedProofAssociation>();
   const finals = new WeakMap<object, { bytes: string; digest: string; ticket: string | null }>();
-  let closed = false; const cancellation = new AbortController();
+  let closed = false, signing = false;
+  let signerRequest: Buffer | undefined;
+  const cancellation = new AbortController();
   const guard = () => { if (closed) unavailable(); };
   const checkOrigin = async () => {
     guard(); if (!matchesOrigin(await owner.authorityProofOrigin.call(journal, commandId, captured))) unavailable(); guard();
@@ -84,21 +93,51 @@ async function bindContinuation(journal: OperationJournalService, captured: Cont
       return Object.freeze({ ...observed, execution_authorized: false, presentation_verified: false });
     } finally { form.fill(0); PreparedProofAssociation.prototype.close.call(prepared); forms.delete(prepared); }
   };
+  const prepareProof = async (input: Uint8Array) => {
+    guard();
+    if (!(input instanceof Uint8Array) || !input.byteLength || input.byteLength > 262144) unavailable();
+    const proof = Buffer.from(input);
+    try {
+      await checkOrigin();
+      const result = await owner.prepareAuthorityProof.call(journal, commandId, proof, captured, requestVerifier, cancellation.signal);
+      if (!result.send_ticket || closed) { result.prepared.close(); unavailable(); }
+      const handle = Object.freeze(Object.create(null)); forms.add(result.prepared);
+      proofs.set(handle, { prepared: result.prepared, ticket: result.send_ticket }); return handle;
+    } finally { proof.fill(0); }
+  };
   return {
     operation: native.operation, recover: native.recover,
     verifyRequest: native.verifyRequest, recoverVerifiedRequest: native.recoverVerifiedRequest,
     describeVerifiedRequest: native.describeVerifiedRequest,
-    async prepareProof(input: Uint8Array) {
+    prepareProof,
+    async prepareManagedProof(sign: ManagedProofSigner) {
       guard();
-      if (!(input instanceof Uint8Array) || !input.byteLength || input.byteLength > 262144) unavailable();
-      const proof = Buffer.from(input);
+      if (signing || typeof sign !== "function" || !(requestVerifier instanceof PinnedRequestVerifier)) unavailable();
+      signing = true;
       try {
         await checkOrigin();
-        const result = await owner.prepareAuthorityProof.call(journal, commandId, proof, captured, requestVerifier, cancellation.signal);
-        if (!result.send_ticket || closed) { result.prepared.close(); unavailable(); }
-        const handle = Object.freeze(Object.create(null)); forms.add(result.prepared);
-        proofs.set(handle, { prepared: result.prepared, ticket: result.send_ticket }); return handle;
-      } finally { proof.fill(0); }
+        const { proof_retained } = await owner.prepareRecovery.call(journal, commandId, captured);
+        if (proof_retained) unavailable();
+        const retained = await owner.recoverVerifiedAuthorityRequest.call(journal, commandId, captured, requestVerifier);
+        guard();
+        const selected = PinnedRequestVerifier.prototype.describe.call(requestVerifier, retained.verification);
+        const compactRequest = Buffer.from(selected.compact_jws);
+        signerRequest = compactRequest;
+        try {
+          const request = { commandId, requestDigest: retained.request_digest,
+            expiresAt: retained.request_expires_at.getTime(), compactRequest };
+          Object.defineProperty(request, "compactRequest", { enumerable: false });
+          let input: Uint8Array;
+          try {
+            input = await sign(Object.freeze(request), cancellation.signal);
+          } catch { return unavailable(); }
+          try { return await prepareProof(input); }
+          finally { if (input instanceof Uint8Array) Uint8Array.prototype.fill.call(input, 0); }
+        } finally {
+          compactRequest.fill(0);
+          signerRequest = undefined;
+        }
+      } finally { signing = false; }
     },
     async submitProof(handle: unknown, challenge: unknown) {
       guard(); const retained = handle && typeof handle === "object" ? proofs.get(handle) : undefined;
@@ -162,7 +201,7 @@ async function bindContinuation(journal: OperationJournalService, captured: Cont
         receipt_expires_at: verified.receipt_expires_at, execution_authorized: false, live_status_verified: false });
     },
     close() {
-      closed = true; cancellation.abort(); native.close();
+      closed = true; signerRequest?.fill(0); cancellation.abort(); native.close();
       for (const form of forms) PreparedProofAssociation.prototype.close.call(form); forms.clear();
     },
   };

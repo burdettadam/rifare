@@ -349,3 +349,21 @@ Both independent reviews cleared the scoped change. The synthetic mount and
 both disposable databases were retired. The Rifare primary checkout was the
 sole writer, with zero linked worktrees. The provider owner still supplies the
 enrolled caller and managed presentation input for connected qualification.
+
+### Verified request handoff to a managed signer
+
+The internal session can hand the signer the exact re-verified compact request
+for the original. It rechecks the proof under the native admission path after
+the callback. Rifare clears the temporary request and the returned proof
+buffer. Closing the session aborts the callback and clears its request buffer.
+Concurrent calls within one session are refused. Across sessions, the native
+journal still selects one proof for dispatch.
+
+The compiled native suite passed 15 groups. The synthetic callback saw the
+original request bytes, digest and expiry. Cancellation cleared both buffers
+and left the journal unchanged. The retained proof prevented another signer
+call in the same session. The suite also kept the raw input snapshot and
+historical recovery checks. The standalone build and 164 development tests
+passed. Independent review identified and cleared the returned-buffer cleanup
+finding. The synthetic mount and disposable database were retired.
+The Rifare primary checkout was the sole writer, with zero linked worktrees.

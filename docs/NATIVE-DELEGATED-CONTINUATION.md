@@ -33,6 +33,15 @@ under current trust. The session begins at proof preparation and uses the
 existing one-use proof and finalization claims. The managed credential owner
 supplies the exact presentation bytes.
 
+A server consumer can use `prepareManagedProof(sign)` to hand the managed signer
+the re-verified compact authorization request for this original. The signer
+receives the original ID, request digest, expiry in epoch milliseconds and
+an abort signal. The callback transfers ownership of its returned proof buffer.
+Rifare clears the handed-off request buffer and returned proof buffer, and
+rechecks native currentness before preparing the proof. Signing is serialized
+within each session. Separate sessions can reach the signer before native proof
+preparation commits. The native journal selects one proof for dispatch.
+
 `openContinuationRecovery(commandId, context, transport, requestVerifier,
 receiptVerifier)` adds access to retained proof, final-decision and receipt
 recovery. It does not make first-dispatch actions available. Recovering a

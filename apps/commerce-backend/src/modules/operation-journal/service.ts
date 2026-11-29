@@ -1009,6 +1009,7 @@ export default class OperationJournalService {
       if (row.state !== "awaiting_authority") throw conflict();
       return { id: row.id, original_command_uuid: row.original_command_uuid, command_digest: row.command_digest,
         ...(row.request_bytes !== null ? { request_retained: true as const } : {}),
+        ...(row.proof_digest !== null ? { proof_retained: true as const } : {}),
         ...(row.start_command_bytes ? { authority_start: {
           command_bytes: row.start_command_bytes, command_digest: row.start_command_digest,
           correlation: row.start_correlation,
