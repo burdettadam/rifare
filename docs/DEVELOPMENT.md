@@ -133,6 +133,12 @@ complete delivery details and selections for shipped items. The checkout review
 expires after five minutes. A changed cart requires a fresh review. Preview
 proof stays in the page and checkout still requires connected approval.
 
+When the server has a checkout authority resolver, **Request approval** submits
+the reviewed cart. After an uncertain response, **Check approval request** resumes
+the original. The tab retains the command ID for the selected cart across a
+reload. A first request that never reached native admission cannot be resumed
+from the ID alone. Review details and proof remain in the page.
+
 ## HTTPS staging candidate
 
 The `staging-medusa` profile targets one host with Medusa and an isolated
