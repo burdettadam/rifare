@@ -182,9 +182,17 @@ before restoring. Use an authorized backup identity that can read every row in
 tables with forced row-level security. Keep these credentials outside the
 application runtime. Preserve the archive's grants and revocations, and verify
 that the runtime cannot alter the journal, change migration history, or invoke
-its owner-only maintenance functions. Review restored operator accounts
-separately from database and session credential rotation. See the
+its owner-only maintenance functions. See the
 [receiving-operator rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#receiving-operator-database-restore).
+
+Keep receiving ingress private while establishing Admin access. Bootstrap the
+receiving operator and verify a fresh sign-in. Use Medusa user management to
+retire restored accounts approved for removal. Rotate the application's session
+secrets before opening ingress. Check that retired logins and prior sessions
+are refused, and that the receiving operator can still sign in and read the
+restored catalog.
+[Admin access cutover rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#receiving-admin-access-cutover)
+records removal and session rotation on the restored installation.
 
 Interrupt the restored target, route back to the original application and
 database, and repeat the checks before reopening ingress. Once the candidate

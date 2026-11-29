@@ -495,3 +495,22 @@ holds. The three containers, temporary mounts and in-memory archive were retired
 Rifare had one primary checkout and zero linked worktrees. Hosted ingress,
 operational review of restored accounts, connected provider qualification and
 commercial acceptance remain open.
+
+### Receiving Admin access cutover
+
+The exact `f7cc32b` standalone application built on Linux amd64 and ran against
+two disposable PostgreSQL 16.14 clusters. The receiving Admin signed in with a
+new account and confirmed their native user ID differed from the source
+operator's. The restored installation still contained the source operator
+record. The receiving Admin removed that exact user through Medusa's native
+Admin API. After removal, the user lookup returned 404 and its original
+email/password login returned 401. The receiving Admin remained authorized.
+
+Restarting the receiving app with new JWT and cookie secrets refused both the
+source and pre-rotation receiving sessions and bearer tokens. The receiving
+operator could sign in again. Both receiving phases passed 23 HTTPS checks,
+including the same catalog tag ID and value and all four commerce holds.
+The five database permission refusals matched before and after restore. The
+three containers, temporary mounts and synthetic credentials were retired.
+One primary checkout and zero linked worktrees were registered. Receiving
+operator acceptance and review of the real account inventory remain open.
