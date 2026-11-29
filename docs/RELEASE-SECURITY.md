@@ -1,5 +1,10 @@
 # Offline release security and provenance
 
+This page records the retired SQLite-era audit. ADR-0093 removed the audit
+commands, API, and inventory described below. See the
+[current Medusa release evidence](QUALIFICATION.md#standalone-runtime-dependency-review)
+for the active candidate and remaining checks.
+
 M07-G13 adds an executable audit for a **regular source directory** and its clean
 Git candidate. It produces a machine-readable Rifare SBOM, declared license
 inventory, exact source/artifact provenance, local pattern findings and validated
