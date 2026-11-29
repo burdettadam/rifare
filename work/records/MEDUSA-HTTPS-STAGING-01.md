@@ -424,3 +424,26 @@ the exact HTTPS origin, isolated PostgreSQL and the registered customer callback
 Connected approval also needs the provider's enrolled caller and the managed
 signer in their operators' custody. The release owner still has to resolve
 the [runtime distribution review](../../docs/QUALIFICATION.md#standalone-runtime-dependency-review).
+
+### Linux standalone rehearsal
+
+The exact `8b2aa48` revision installed dependencies and built from clean
+source on Linux amd64 with Node 24.14.1 and npm 11.11.0. The build verified
+103 Admin entry assets and compiled all nine authority adapters. A relocated
+standalone directory installed production dependencies from the byte-identical
+lockfile and resolved its framework from its own installation.
+
+The standalone launcher migrated PostgreSQL 16.14 and bootstrapped a disposable
+operator. The loopback HTTPS checks verified health, Admin assets and sign-in,
+a Secure session cookie, anonymous Admin refusal, and the expected 503 holds
+for checkout, payment, refund and order cancellation. The unconfigured shop
+returned 404. The two local containers published no ports. Their temporary
+filesystem mounts and containers were retired. The primary Rifare checkout
+was the sole writer with zero linked worktrees.
+
+The initial harness wrote its shell script with Windows line endings. It
+stopped before the dependency install. Writing LF endings resolved that issue.
+The rerun verified both containers had been removed. Windows free space was
+42.14 GB before and 42.06 GB after the run. The rehearsal makes no host space
+reclamation claim. Hosted TLS, the registered customer callback, the managed
+signer, connected provider qualification and production durability remain open.

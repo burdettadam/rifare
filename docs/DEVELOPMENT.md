@@ -156,7 +156,9 @@ run `npm ci --omit=dev --ignore-scripts` in the compiled server directory
 (`apps/commerce-backend/.medusa/server`). Run `npm run db:migrate` there against
 the isolated staging database, then `npm start`. Admin and API share one
 origin. The profile rejects the dev server and the disposable checkout
-execution fixtures.
+execution fixtures. Build and install on the target OS and architecture so
+npm selects its native dependencies. The [Linux rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#linux-standalone-rehearsal)
+verified a clean build and standalone install on Linux amd64.
 
 At the selected host, verify the listener is private, the proxy serves the
 configured origin with a valid certificate, and secrets and authentication
