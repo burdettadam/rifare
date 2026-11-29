@@ -5,13 +5,18 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules, ProductStatus, PromotionActions } from "@medusajs/framework/utils";
-import { createApiKeysWorkflow, createCartWorkflow, createCartCreditLinesWorkflow, createProductsWorkflow,
+import { addToCartWorkflow, createApiKeysWorkflow, createCartWorkflow, createCartCreditLinesWorkflow, createProductsWorkflow,
   createPromotionsWorkflow, createRegionsWorkflow, createSalesChannelsWorkflow,
-  linkSalesChannelsToApiKeyWorkflow, updateCartPromotionsWorkflow, updateStoresWorkflow } from "@medusajs/medusa/core-flows";
+  linkSalesChannelsToApiKeyWorkflow, updateCartPromotionsWorkflow, updateLineItemInCartWorkflow, updateStoresWorkflow } from "@medusajs/medusa/core-flows";
 import { factsDigest, minorUnits, observationFields, observeCart, projectCart } from "../cart-context/observation";
+import { cartContextMiddlewares } from "../api/cart-context-middleware";
+import { checkCartAccess } from "../cart-context/policy";
 import { cartContextConfig } from "../config/local-commerce";
+import { runWithStoreCartAccess } from "../cart-context/store-access";
+import "../storefront/account-cart";
 import { readLockedCartFacts } from "../modules/operation-journal/cart-facts";
 import { parseOriginalCommand, requireCommandCartMatch } from "../modules/operation-journal/command";
 import { operationJournalModule } from "../modules/operation-journal";
@@ -119,7 +124,11 @@ export default async function verifyCartContext({ container }: ExecArgs) {
     }
     assert.ok(healthy, `Local Medusa HTTP startup failed: ${serverLog}`);
     const own = await request(`/store/carts/${aliceCart.id}`, alice.token);
-    check("native-owner-read", () => { assert.equal(own.status, 200, JSON.stringify(own.value)); assert.equal(own.value.cart.id, aliceCart.id); });
+    check("native-owner-read", () => {
+      assert.equal(own.status, 200, JSON.stringify(own.value));
+      assert.equal(own.value.cart.id, aliceCart.id);
+      assert.equal(own.headers.get("cache-control"), "no-store");
+    });
     const other = await request(`/store/carts/${aliceCart.id}`, bob.token);
     check("other-customer-cannot-read-owned-cart", () => assert.equal(other.status, 403));
     for (const token of [undefined, "invalid", generateJwtToken({ actor_type: "user", actor_id: alice.customer.id,
@@ -162,11 +171,84 @@ export default async function verifyCartContext({ container }: ExecArgs) {
     assert.equal((await graph(created.value.cart.id)).customer_id, alice.customer.id);
     check("native-creation-preserves-guest-and-authenticated-association-rules", () => {});
     const removable = (await graph(created.value.cart.id)).items[0].id;
+    const updatedLine = await request(`/store/carts/${created.value.cart.id}/line-items/${removable}`, alice.token, "POST", { quantity: 2 });
+    assert.equal(updatedLine.status, 200, JSON.stringify(updatedLine.value));
+    assert.equal((await graph(created.value.cart.id)).items[0].quantity, 2);
     const deleted = await request(`/store/carts/${created.value.cart.id}/line-items/${removable}`, alice.token, "DELETE");
     assert.equal(deleted.status, 200, JSON.stringify(deleted.value));
     assert.equal((await graph(created.value.cart.id)).items.some((item: any) => item.id === removable), false);
     assert.equal((await request(`/store/products?cart_id=${aliceCart.id}`, alice.token)).status, 200);
     check("authorized-native-child-deletion-and-product-context-remain-usable", () => {});
+
+    const anonymous = { scope: container } as MedusaRequest;
+    const beforeWrite = await graph(aliceCart.id);
+    const item = beforeWrite.items[0];
+    const refusedAdd = await runWithStoreCartAccess(anonymous, aliceCart.id, () => addToCartWorkflow(container).run({
+      input: { cart_id: aliceCart.id, items: [{ variant_id: variants[0].id, quantity: 1 }] }, throwOnError: false,
+    }));
+    assert.equal(refusedAdd.errors[0]?.error?.message, "Cart context unavailable");
+    const refusedRemoval = await runWithStoreCartAccess(anonymous, aliceCart.id, () => updateLineItemInCartWorkflow(container).run({
+      input: { cart_id: aliceCart.id, item_id: item.id, update: { quantity: 0 } }, throwOnError: false,
+    }));
+    assert.equal(refusedRemoval.errors[0]?.error?.message, "Cart context unavailable");
+    assert.deepEqual((await graph(aliceCart.id)).items.map((line: { id: string; quantity: number }) => [line.id, line.quantity]),
+      beforeWrite.items.map((line: { id: string; quantity: number }) => [line.id, line.quantity]));
+    check("locked-native-line-workflows-require-current-store-cart-authority", () => {});
+
+    const ownerRequest = {
+      scope: container, params: { id: aliceCart.id }, path: "/",
+      auth_context: { actor_type: "customer", actor_id: alice.customer.id, auth_identity_id: alice.identity.id },
+      publishable_key_context: { sales_channel_ids: [channels[0].id] },
+    } as unknown as MedusaRequest;
+    await checkCartAccess(ownerRequest, aliceCart.id);
+    const locking = container.resolve(Modules.LOCKING);
+    const fixtureLock = { ownerId: "cart-context-fixture", expire: 8 };
+    await locking.acquire(aliceCart.id, fixtureLock);
+    let writeSettled = false;
+    const pendingWrite = runWithStoreCartAccess(ownerRequest, aliceCart.id, () => updateLineItemInCartWorkflow(container).run({
+      input: { cart_id: aliceCart.id, item_id: item.id, update: { quantity: 0 } }, throwOnError: false,
+    })).then(({ errors }) => { writeSettled = true; return errors[0]?.error?.message; });
+    try {
+      await delay(100);
+      assert.equal(writeSettled, false);
+      await auth.updateAuthIdentities({ id: alice.identity.id, app_metadata: { customer_id: bob.customer.id } });
+    } finally {
+      await locking.release(aliceCart.id, fixtureLock);
+    }
+    try {
+      assert.equal(await pendingWrite, "Customer reauthentication required");
+      assert.ok((await graph(aliceCart.id)).items.some((line: { id: string }) => line.id === item.id));
+    } finally {
+      await auth.updateAuthIdentities({ id: alice.identity.id, app_metadata: { customer_id: alice.customer.id } });
+    }
+    check("admitted-line-change-rechecks-identity-after-native-lock", () => {});
+
+    const accessMiddleware = cartContextMiddlewares().find(({ matcher, methods }) => matcher === "/store/carts/:id" && !methods)?.middlewares?.[0];
+    assert.ok(accessMiddleware);
+    let bodySent = false;
+    const response = {
+      statusCode: 200, setHeader() {},
+      json() { bodySent = true; return this; },
+    } as unknown as MedusaResponse;
+    try {
+      const result = await new Promise<Error | undefined>((resolve, reject) => {
+        Promise.resolve(accessMiddleware(ownerRequest, response, (error?: unknown) => {
+          if (error) {
+            if (error instanceof Error) resolve(error);
+            else reject(error);
+            return;
+          }
+          const body = { cart: { id: aliceCart.id, email: "synthetic-body@example.invalid" } };
+          auth.updateAuthIdentities({ id: alice.identity.id, app_metadata: { customer_id: bob.customer.id } })
+            .then(() => response.json(body)).catch(reject);
+        })).catch(reject);
+      });
+      assert.match(result?.message ?? "", /Customer reauthentication required/);
+      assert.equal(bodySent, false);
+    } finally {
+      await auth.updateAuthIdentities({ id: alice.identity.id, app_metadata: { customer_id: alice.customer.id } });
+    }
+    check("assembled-store-cart-response-rechecks-identity-before-sending", () => {});
 
     for (const id of [guest.id, aliceCart.id]) assert.equal((await request(`/store/carts/${id}/customer`, bob.token, "POST", {})).status, 503);
     for (const [path, method] of [[`/store/carts/${aliceCart.id}/complete`, "POST"], ["/store/payment-collections", "POST"],

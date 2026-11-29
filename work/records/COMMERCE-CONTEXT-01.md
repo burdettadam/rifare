@@ -38,6 +38,26 @@ graph. All 1,015 nonroot dependency entries remain byte-equivalent. The root pac
 manifests, legacy packages/contracts/tests, existing native identity/commerce
 verifiers, planning criteria and acceptance ledger remain unchanged.
 
+## Store cart currentness before guest claiming
+
+The Store cart response now checks current ownership and channel after
+Medusa assembles the body. Cart changes recheck current authority inside
+the native lock. The native DELETE route keeps its existing HTTP response
+and uses Medusa's zero-quantity update before its deletion sub-workflow.
+
+The source suite passed 45 checks on disposable PostgreSQL. It confirmed
+ordinary Store updates and deletion, rejected a pending line change after
+withdrawing the shopper's association, and withheld an assembled cart
+response after the same withdrawal. The first fixture assertion expected
+a thrown Error string. It was corrected to check the native workflow's
+reported error. The development checks were rerun after the standalone
+build finished replacing its adapter files. The disposable databases and
+test processes were retired.
+
+Guest claiming still requires browser-bound authorization and a transfer
+that uses the same cart lock. The public transfer and checkout holds
+remain enabled.
+
 ## Actual verification
 
 The fixed source was clean `9446548`, Node 24.22.3, Medusa 2.23.0, and the existing

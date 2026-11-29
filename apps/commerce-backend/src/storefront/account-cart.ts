@@ -11,6 +11,7 @@ import {
   updateCartWorkflow, updateLineItemInCartWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { cartId, currentCustomer, unavailable } from "../cart-context/policy";
+import { checkStoreCartWrite } from "../cart-context/store-access";
 import { decimal, observeCart } from "../cart-context/observation";
 import { cartContextConfig } from "../config/local-commerce";
 
@@ -98,10 +99,14 @@ async function validateAccountCart(
 }
 
 // The native add/update hooks run after the native cart lock and fresh cart query.
-addToCartWorkflow.hooks.validate(async ({ input, cart }) =>
-  validateAccountCart(input.additional_data?.rifare_shop_account_cart, cart, input.cart_id));
-updateLineItemInCartWorkflow.hooks.validate(async ({ input, cart }) =>
-  validateAccountCart(input.additional_data?.rifare_shop_account_cart, cart, input.cart_id));
+addToCartWorkflow.hooks.validate(async ({ input, cart }) => {
+  await checkStoreCartWrite(input.cart_id);
+  await validateAccountCart(input.additional_data?.rifare_shop_account_cart, cart, input.cart_id);
+});
+updateLineItemInCartWorkflow.hooks.validate(async ({ input, cart }) => {
+  await checkStoreCartWrite(input.cart_id);
+  await validateAccountCart(input.additional_data?.rifare_shop_account_cart, cart, input.cart_id);
+});
 createCartWorkflow.hooks.setPricingContext(async ({ additional_data, customerData, region, salesChannel }) => {
   await validateAccountCart(additional_data?.rifare_shop_account_cart, {
     customer_id: customerData.customer?.id, region_id: region?.id, sales_channel_id: salesChannel?.id,
