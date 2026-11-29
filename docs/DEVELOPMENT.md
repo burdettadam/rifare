@@ -259,6 +259,15 @@ Rehearse a restore cutover with writes paused. Keep the known-good application
 revision and original database available throughout. Restore into a distinct
 database, apply current privacy facts from outside the backup when applicable,
 and check health, the operator session, and the commerce holds through HTTPS.
+While writes are paused, take the PostgreSQL backup and the catalog
+`static` archive together. Restore them into a fresh database and media
+directory before opening the receiving installation. Check that a restored
+product still references the same image URL and that the downloaded bytes
+match the source. The database stores absolute media URLs, so retaining the
+HTTPS origin preserves those references. Qualify media URL migration if the
+receiving installation will use a new origin.
+[Catalog media restore rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#catalog-media-restore-and-receiving-access)
+
 For a receiving installation, provision the restore roles and new credentials
 before restoring. Use an authorized backup identity that can read every row in
 tables with forced row-level security. Keep these credentials outside the
