@@ -120,6 +120,18 @@ cookie, then reopened a claimed cart through account recovery when the
 success response was withheld. The temporary database and test runtime
 were retired. Hosted acceptance remains open.
 
+The account shop now has **Review checkout**. It builds the canonical
+preparation command and compares it with the journal's serializable cart
+read. The 48-check compiled run refused incomplete or whitespace-only
+delivery details, partial shipping coverage, expired or modified proofs,
+and a native quantity change between the two reads. An unchanged preview
+kept its original command ID. Chrome displayed the exact total, then
+obtained a new preview after shipping changed. The standalone build and
+163 development checks passed. The preview left the journal unchanged and
+the native completion hold returned 503. The disposable database and test
+runtime were retired. Connected approval, live inventory checks and payment
+remain separate release qualification.
+
 ## Staging profile and prior rehearsals
 
 The Rifare staging profile entered development in PR #15 at `1af53ea`. It runs

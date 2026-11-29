@@ -127,6 +127,12 @@ options before selecting again. After an unconfirmed save, reopen **Shipping
 options** to read the current selections. Calculated carrier rates require
 separate provider qualification.
 
+**Review checkout** uses the same native cart facts as the original-operation
+journal. It requires a nonempty account cart, a positive payable amount, and
+complete delivery details and selections for shipped items. The checkout review
+expires after five minutes. A changed cart requires a fresh review. Preview
+proof stays in the page and checkout still requires connected approval.
+
 ## HTTPS staging candidate
 
 The `staging-medusa` profile targets one host with Medusa and an isolated

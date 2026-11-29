@@ -141,7 +141,7 @@ export function projectCart(source: unknown, merchant: { merchant_namespace: str
 }
 
 export async function observeCart(req: MedusaRequest, selection?: {
-  id: string; region: string; channel: string;
+  id: string; region: string; channel: string; checkout?: boolean;
 }) {
   const config = cartContextConfig(process.env);
   if (!config) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Cart observation is not configured");
@@ -158,6 +158,7 @@ export async function observeCart(req: MedusaRequest, selection?: {
       { cache: { enable: false } });
     if (orders.length) throw unavailable();
     const fields = selection ? [...observationFields, ...shippingCoverageFields] : observationFields;
+    if (selection?.checkout) fields.push("payment_collection.id", "region.countries.iso_2");
     const { data } = await query.graph({ entity: "cart", fields, filters: { id } },
       { cache: { enable: false }, throwIfKeyNotFound: true });
     if (data.length !== 1) throw unavailable();
@@ -167,6 +168,18 @@ export async function observeCart(req: MedusaRequest, selection?: {
         (selection && data[0].region_id !== selection.region)) throw unavailable();
     const facts = projectCart(data[0], config);
     const observation = { semantics: "OBSERVATION_ONLY", observed_at: new Date().toISOString(), facts, facts_digest: factsDigest(facts) };
-    return selection ? { ...observation, shipping_pending: shippingPending(data[0] as ShippingCoverage) } : observation;
+    if (!selection) return observation;
+    const shipping_pending = shippingPending(data[0] as ShippingCoverage);
+    const shop = { ...observation, shipping_pending };
+    if (!selection.checkout) return shop;
+    const cart = data[0];
+    const address = cart.shipping_address;
+    const shippable = facts.items.some((item) => item.requires_shipping);
+    const deliveryReady = !shippable || (!shipping_pending && address &&
+      [address.first_name, address.last_name, address.address_1, address.city].every((field) => typeof field === "string" && field.trim()) &&
+      cart.region?.countries?.some((country) => country?.iso_2 === address.country_code));
+    const checkout_ready = Boolean(facts.items.length && deliveryReady && !cart.payment_collection?.id &&
+      /^[1-9][0-9]*$/.test(facts.payable_total_minor));
+    return { ...shop, checkout_ready };
   }, { timeout: 2 });
 }

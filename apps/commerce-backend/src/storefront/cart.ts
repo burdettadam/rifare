@@ -15,6 +15,7 @@ export const shopCartScript = `
     let cartBusy = false;
     let recoveryBusy = false;
     let deliveryRead = 0;
+    let checkoutExpectation;
 
     function updateCartLink() {
       if (!cartEnabled) return;
@@ -123,6 +124,7 @@ export const shopCartScript = `
       const subtotal = document.querySelector("#cart-subtotal");
       const items = cart?.items ?? [];
       const review = document.querySelector("#review-cart");
+      const checkout = document.querySelector("#checkout-preview-cart");
       const delivery = document.querySelector("#delivery-cart");
       const shipping = document.querySelector("#shipping-cart");
       clearDelivery();
@@ -133,6 +135,8 @@ export const shopCartScript = `
       shipping.onclick = () => cartAction(() => showShipping(cart.id));
       review.hidden = !accountCart || !items.length || document.body.dataset.cartReview !== "true";
       review.onclick = () => cartAction(() => reviewCart(cart.id));
+      checkout.hidden = review.hidden;
+      checkout.onclick = () => cartAction(() => reviewCheckout(cart.id));
       lines.replaceChildren(...items.map((item) => {
         const line = document.createElement("li");
         const description = document.createElement("span");
@@ -152,6 +156,7 @@ export const shopCartScript = `
 
     function clearDelivery() {
       deliveryRead++;
+      clearCheckoutPreview();
       document.querySelector("#delivery").hidden = true;
       document.querySelector("#shipping").hidden = true;
       document.querySelector("#shipping-groups").replaceChildren();
@@ -159,6 +164,39 @@ export const shopCartScript = `
       form.hidden = true;
       form.onsubmit = null;
       form.reset();
+    }
+
+    function clearCheckoutPreview() {
+      checkoutExpectation = undefined;
+      const message = document.querySelector("#checkout-preview-status");
+      message.hidden = true;
+      message.textContent = "";
+    }
+
+    async function reviewCheckout(id) {
+      const message = document.querySelector("#checkout-preview-status");
+      const read = deliveryRead;
+      message.hidden = false;
+      message.textContent = "Preparing checkout review…";
+      try {
+        const response = await fetch("/shop/account/cart/checkout-preview", {
+          method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ cart_id: id, ...checkoutExpectation }),
+        });
+        if (read !== deliveryRead) return;
+        if (response.status === 409) {
+          checkoutExpectation = undefined;
+          message.textContent = "Check your delivery details and cart totals, then review checkout again.";
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const { command_id, expires_at, preview_proof, amount, currency } = await response.json();
+        if (read !== deliveryRead) return;
+        checkoutExpectation = { command_id, expires_at, preview_proof };
+        message.textContent = "Total for approval " + amount + " " + currency.toUpperCase() + ". Checkout requires approval.";
+      } catch {
+        if (read === deliveryRead) message.textContent = "Checkout review could not load. Try again.";
+      }
     }
 
     async function showShipping(id, feedback = "") {
@@ -212,6 +250,7 @@ export const shopCartScript = `
     }
 
     async function chooseShipping(id, option) {
+      clearCheckoutPreview();
       document.querySelector("#cart-review").hidden = true;
       const message = document.querySelector("#shipping-status");
       const read = deliveryRead;
@@ -253,6 +292,7 @@ export const shopCartScript = `
         form.onsubmit = (event) => {
           event.preventDefault();
           return cartAction(async () => {
+            clearCheckoutPreview();
             document.querySelector("#cart-review").hidden = true;
             message.textContent = "Saving delivery address…";
             try {
@@ -275,6 +315,7 @@ export const shopCartScript = `
     }
 
     async function reviewCart(id) {
+      clearCheckoutPreview();
       const panel = document.querySelector("#cart-review");
       const message = document.querySelector("#cart-review-status");
       const amounts = document.querySelector("#review-amounts");
