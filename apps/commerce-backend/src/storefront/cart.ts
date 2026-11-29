@@ -10,7 +10,7 @@ export const shopCartScript = `
     const accountCartStorageKey = "rifare-account-cart:" + cartStorageScope;
     const cartStorageKey = accountCart ? accountCartStorageKey : guestCartStorageKey;
     const cartFields = new URLSearchParams({
-      fields: "id,region_id,sales_channel_id,completed_at,currency_code,subtotal,items.id,items.title,items.variant_title,items.quantity",
+      fields: "id,region_id,sales_channel_id,completed_at,currency_code,item_subtotal,items.id,items.title,items.variant_title,items.quantity",
     });
     let cartBusy = false;
     let recoveryBusy = false;
@@ -171,7 +171,7 @@ export const shopCartScript = `
       subtotal.hidden = !items.length;
       if (items.length) {
         const format = new Intl.NumberFormat(undefined, { style: "currency", currency: cart.currency_code });
-        subtotal.textContent = "Subtotal " + format.format(cart.subtotal);
+        subtotal.textContent = "Items subtotal " + format.format(cart.item_subtotal);
       }
       status.textContent = items.length ? "" : "Your cart is empty.";
       document.querySelector("#cart").hidden = false;
@@ -400,7 +400,7 @@ export const shopCartScript = `
         const review = await response.json();
         const currency = review.currency.toUpperCase();
         const labels = [
-          ["Subtotal", "subtotal"], ["Shipping", "shipping_total"], ["Tax", "tax_total"],
+          ["Items subtotal", "item_subtotal"], ["Shipping", "shipping_total"], ["Tax", "tax_total"],
           ["Discounts", "discount_total"], ["Credits", "credit_line_total"], ["Total", "total"],
         ];
         amounts.replaceChildren(...labels.flatMap(([label, field]) => {

@@ -24,7 +24,7 @@ export function shopCartConfig() {
     channel && /^sc_[a-zA-Z0-9]{1,100}$/.test(channel) ? { region, channel } : undefined;
 }
 
-const cartFields = ["id", "region_id", "sales_channel_id", "completed_at", "currency_code", "subtotal",
+const cartFields = ["id", "region_id", "sales_channel_id", "completed_at", "currency_code", "subtotal", "item_subtotal",
   "items.id", "items.title", "items.variant_title", "items.quantity", "items.requires_shipping"];
 const variantId = /^variant_[a-zA-Z0-9]{1,100}$/;
 const lineId = /^cali_[a-zA-Z0-9]{1,100}$/;
@@ -610,12 +610,12 @@ export async function reviewAccountCart(req: AuthenticatedMedusaRequest, res: Me
     const { region, channel } = await accountCartScope(req);
     const observation = await observeCart(req, { id, region, channel });
     const { observed_at, facts } = observation;
-    const { subtotal, shipping_total, tax_total, discount_total, credit_line_total, total } = facts.totals;
+    const { subtotal, item_subtotal, shipping_total, tax_total, discount_total, credit_line_total, total } = facts.totals;
     res.json({
       observed_at,
       currency: facts.currency_code,
       shipping_pending: "shipping_pending" in observation ? observation.shipping_pending : facts.items.some((item) => item.requires_shipping),
-      totals: { subtotal, shipping_total, tax_total, discount_total, credit_line_total, total },
+      totals: { subtotal, item_subtotal, shipping_total, tax_total, discount_total, credit_line_total, total },
     });
   } catch (error) {
     cartFailure(res, error);
