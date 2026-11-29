@@ -514,3 +514,24 @@ The five database permission refusals matched before and after restore. The
 three containers, temporary mounts and synthetic credentials were retired.
 One primary checkout and zero linked worktrees were registered. Receiving
 operator acceptance and review of the real account inventory remain open.
+
+### Nginx HTTPS ingress rehearsal
+
+The documented Nginx example passed its syntax test and proxied the standalone
+`ea1acf9` application on Linux amd64 with PostgreSQL 16.14. The proxy refused a
+mismatched host and replaced client-supplied forwarding headers. It removed
+`Forwarded`. The test used the guide example with loopback fixture ports and a
+disposable certificate. All 18 HTTPS checks passed, including Admin sign-in,
+the Secure session cookie and the four commerce holds.
+
+The runtime loaded synthetic OIDC settings from `.env.production`. A callback
+without a browser binding returned 403. After the app stopped, the same route
+returned 502. The proxy recorded both statuses and the path. The synthetic query
+values were absent from the Nginx and application logs. The example uses a
+path-only access format and discards detailed virtual-host errors so they cannot
+retain the callback query. Both independent reviews cleared the example.
+
+All three fixture containers and temporary mounts were retired. The primary
+checkout was the sole writer with zero linked worktrees. The synthetic callback
+test exercised local rejection. The assigned ingress, public certificate, valid
+OIDC callback and surrounding logs still require hosted qualification.

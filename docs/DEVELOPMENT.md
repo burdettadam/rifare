@@ -173,6 +173,53 @@ the protected commerce responses, backup/restore, and rollback before accepting
 staging. Register and test the exact customer callback as a separate step with
 the identity provider owner.
 
+### Nginx staging example
+
+For a dedicated Nginx HTTPS listener, put this example in the `http` context.
+Set the assigned hostname, certificate files and loopback backend port. Keep
+the staging ingress restriction in place before starting the listener.
+
+```nginx
+log_format rifare_staging '$request_method $uri $status $upstream_status $request_time';
+
+server {
+    listen 443 ssl;
+    server_name staging.rifare.example;
+    ssl_certificate /etc/nginx/rifare/fullchain.pem;
+    ssl_certificate_key /etc/nginx/rifare/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    access_log /var/log/nginx/rifare-staging-access.log rifare_staging;
+    error_log /dev/null;
+
+    if ($http_host != staging.rifare.example) { return 421; }
+
+    location / {
+        proxy_pass http://127.0.0.1:9000;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Forwarded "";
+        proxy_cache off;
+    }
+}
+```
+
+The access record keeps the path, status and latency. The example discards
+this virtual host's detailed error log because it can contain the original
+request line. Diagnose upstream failure through the access status and
+application health. Check all surrounding ingress logs for callback parameters.
+[Local Nginx rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#nginx-https-ingress-rehearsal)
+[Nginx access logging](https://nginx.org/en/docs/http/ngx_http_log_module.html)
+[Nginx proxy headers](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
+
+### Restore and cutover
+
 Rehearse a restore cutover with writes paused. Keep the known-good application
 revision and original database available throughout. Restore into a distinct
 database, apply current privacy facts from outside the backup when applicable,
