@@ -778,3 +778,24 @@ The Windows development suite initially picked Strawberry Perl's OpenSSL.
 Its certificate generation failed in 49 TLS fixture checks. With Git for
 Windows OpenSSL 3.5.5 first on the test process PATH, typechecking and all
 165 checks passed. The same dependency install was reused.
+
+### Application rollback after a catalog write
+
+The local Linux amd64 rehearsal built Medusa 2.23.0 from `dc17101` and
+2.23.1 from `19bcb68`. It populated PostgreSQL 16.14 with the previous build,
+ran the current build's migrations, then used Chromium through Nginx to
+create a native Admin draft product on 2.23.1. The rollback stopped 2.23.1
+and left PostgreSQL serving the current data. Nginx returned 502 during the
+interruption. The exact 2.23.0 build then returned 200 for readiness and
+authenticated Admin reads. It read the original catalog tag and the exact
+draft ID, title and status written by 2.23.1. Anonymous Admin access returned
+401. Admin refund and order cancellation still returned the 503 hold.
+
+This covers a local application rollback for this release pair and the
+synthetic catalog records exercised. The fixture used one PostgreSQL
+database and temporary memory-backed storage. The browser, database, proxy
+and application containers were retired. Rifare's deployment operator still
+needs the assigned host and HTTPS origin to rehearse there. The on-host
+rehearsal also needs to verify persistent media and independent backup and
+restore. One primary Rifare checkout and zero linked worktrees were active
+for this rehearsal.

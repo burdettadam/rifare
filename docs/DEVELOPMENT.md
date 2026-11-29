@@ -293,3 +293,13 @@ Interrupt the restored target, route back to the original application and
 database, and repeat the checks before reopening ingress. Once the candidate
 has accepted writes, reconcile them and current refusal records before routing
 traffic back to an older database.
+
+An application-only rollback can preserve accepted writes by keeping the
+current database and media. Rehearse the exact previous build against the
+migrated database before relying on this path. Pause writes, stop the
+candidate, and verify readiness, authenticated reads of a record written by
+the candidate, and the commerce holds on the previous build. If that build
+cannot use the current database, keep the upgraded data available for
+recovery and reconcile accepted writes and current privacy refusals before
+switching to an older database.
+[Medusa 2.23.1 rollback rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#application-rollback-after-a-catalog-write)
