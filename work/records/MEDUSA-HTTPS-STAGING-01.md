@@ -24,6 +24,16 @@ cookie on the original database and after a logical restore into a fresh
 database. Both disposable databases, their application processes, and the
 proxy were retired.
 
+At `dec6464`, a local rollback rehearsal used the same compiled application
+and a single pinned HTTPS origin. After cutting over to a fresh logical restore,
+an operator created only in the restored database could sign in. Stopping the
+restored target produced 502 through the proxy. Returning to the original
+database restored health and the original operator's Secure Admin session
+flow. The restored-only operator then received 401, confirming that requests
+were reaching the original database. The rehearsal had no commerce writes.
+Both databases and their processes were retired. On-host and post-write
+rollback qualify separately.
+
 Rifare owns the staging application, ingress and database rehearsal.
 The host and HTTPS hostname are pending selection by the deployment owner.
 Once assigned, Rifare can verify restricted ingress, the certificate,

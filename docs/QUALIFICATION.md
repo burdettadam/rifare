@@ -58,6 +58,12 @@ requires 6.0 or later, while the runtime tree contains 5.9.3. The local
 build and staging smoke passed with that dependency tree. Review support
 for the selected dependency versions on the deployment platform.
 
+At `dec6464`, `npm audit --omit=dev --json` for the standalone server
+received HTTP 200 from the public npm advisories endpoint, exited 0,
+and reported zero findings on November 29, 2026 UTC. This is a point-in-time
+check of the locked npm graph. Recheck the selected release candidate and
+deployment platform before release.
+
 Five installed manifests lacked a declared license field. One of those,
 `connect-dynamodb`, included `LICENSE.txt`. The four Medusa Admin
 packages with missing fields were `admin-bundler`, `admin-sdk`,

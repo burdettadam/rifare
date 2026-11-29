@@ -10,8 +10,9 @@ cp apps/commerce-backend/config.example.env apps/commerce-backend/.env
 ```
 
 Configure the explicit `local-medusa` profile, a loopback database URL and two
-independently generated session secrets. Keep `.env` private. The application
-rejects remote databases, ambient Cloud settings and production/staging profiles.
+independently generated session secrets. Keep `.env` private. The development
+launcher accepts only the local profile. The application rejects remote
+databases and ambient Cloud settings.
 
 ```sh
 npm run db:migrate
@@ -82,3 +83,12 @@ callback parameters stay out of proxy logs. Verify health, authenticated Admin,
 the protected commerce responses, backup/restore, and rollback before accepting
 staging. Register and test the exact customer callback as a separate step with
 the identity provider owner.
+
+Rehearse a restore cutover with writes paused. Keep the known-good application
+revision and original database available throughout. Restore into a distinct
+database, apply current privacy facts from outside the backup when applicable,
+and check health, the operator session, and the commerce holds through HTTPS.
+Interrupt the restored target, route back to the original application and
+database, and repeat the checks before reopening ingress. Once the candidate
+has accepted writes, reconcile them and current refusal records before routing
+traffic back to an older database.
