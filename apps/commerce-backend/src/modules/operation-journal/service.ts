@@ -541,6 +541,19 @@ export default class OperationJournalService {
     });
   }
 
+  async readCheckoutExecutionStatus(commandId: string, context: AdmissionContext) {
+    return this.withCurrentOriginal(commandId, context, async (tx, row, configuration) => {
+      if (row.state !== "unknown" || !row.execution_claimed_at) return;
+      if (!row.execution_payment_attempted_at || !row.execution_order_id) return "checkout_unconfirmed" as const;
+      const cart = await tx("cart").where({ id: row.cart_id }).first("completed_at");
+      if (!cart?.completed_at) return "checkout_unconfirmed" as const;
+      const { facts, native_payment_id } = await this.readHistoricalPayment(tx, row, configuration);
+      if (facts.order?.id === row.execution_order_id && native_payment_id && facts.session.authorized_at &&
+          facts.collection.authorized_minor_units === facts.original_minor_units) return "order_recorded" as const;
+      return "checkout_unconfirmed" as const;
+    });
+  }
+
   private async bindFinalResponse(row: JournalRow, bytes: Uint8Array, recovered?: boolean) {
     const encoded = await this.retainedFinalization(row), { codec } = await authorityAdapters();
     if (row.final_response_bytes && "sha256:" + createHash("sha256").update(row.final_response_bytes).digest("hex") !== row.final_response_digest) throw conflict();

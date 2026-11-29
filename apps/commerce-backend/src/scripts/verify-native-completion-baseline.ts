@@ -4,11 +4,14 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import type { ExecArgs } from "@medusajs/framework/types";
+import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow } from "@medusajs/medusa/core-flows";
 import { nativePaymentFixture } from "./native-payment-fixture";
 import { ensureNativeGenerationInstallation, executionFingerprint, requireNativeExecutionProfile, retireOriginalExecutionWorker } from "../modules/operation-journal/execution-claim";
 import { operationJournalModule } from "../modules/operation-journal";
 import type OperationJournalService from "../modules/operation-journal/service";
+import { recoverCheckoutApproval, shopCheckoutAuthority } from "../storefront/checkout-approval";
 
 /** Qualifies the current actual upstream completion boundary through a genuine
  * restricted worker. Full stale/recovery C12 remains a separate gate. */
@@ -60,6 +63,39 @@ export default async function verifyNativeCompletionBaseline({ container }: Exec
     workerRole = claim.worker?.role;
     assert.equal(claim.disposition, "claimed_unknown"); assert.ok(claim.worker);
     const cart = await postgres("cart").where({ id: original.cart.id }).first();
+    const { result: [shopKey] } = await createApiKeysWorkflow(container).run({ input: { api_keys: [
+      { title: "C12 shop status", type: "publishable", created_by: "rifare-local-verification" },
+    ] } });
+    await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: shopKey.id, add: [cart.sales_channel_id] } });
+    const checkShopOrder = async () => {
+      const settings = { RIFARE_SHOP_CART_REGION_ID: cart.region_id, RIFARE_SHOP_CART_SALES_CHANNEL_ID: cart.sales_channel_id,
+        RIFARE_CATALOG_PUBLISHABLE_KEY: shopKey.token };
+      const previous = Object.entries(settings).map(([key]) => [key, process.env[key]] as const);
+      Object.assign(process.env, settings);
+      try {
+        const req = { body: { command_id: original.command.command_id }, query: {},
+          headers: { origin: new URL(process.env.RIFARE_WEB_ORIGIN!).origin },
+          auth_context: { ...fixture.context.actor, auth_provider: "external-oidc" },
+          scope: { resolve: (key: string) => key === shopCheckoutAuthority ?
+            async () => assert.fail("Execution status must not contact the authority resolver") : container.resolve(key) },
+        } as unknown as AuthenticatedMedusaRequest;
+        const result: { status?: number; body?: unknown } = {};
+        const response = {
+          setHeader: () => response,
+          status: (status: number) => { result.status = status; return response; },
+          json: (body: unknown) => { result.body = body; return response; },
+        };
+        await recoverCheckoutApproval(req, response as unknown as MedusaResponse);
+        return result;
+      } finally {
+        for (const [name, value] of previous) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+      }
+    };
+    assert.deepEqual(await checkShopOrder(), { status: 202,
+      body: { state: "checkout_unconfirmed", command_id: original.command.command_id } });
     const foreignOrder = await container.resolve(Modules.ORDER).createOrders({ customer_id: cart.customer_id,
       region_id: cart.region_id, sales_channel_id: cart.sales_channel_id, currency_code: cart.currency_code,
       email: cart.email, metadata: { c12_foreign_recovery_order: true } });
@@ -126,6 +162,11 @@ export default async function verifyNativeCompletionBaseline({ container }: Exec
       10 ** original.command.currency_exponent));
     assert.equal(payments[0].data.rifare_native_execution.original_command_id, original.command.command_id);
     const recoveryBefore = await snapshot();
+    const journalBefore = await original.row();
+    assert.deepEqual(await checkShopOrder(), { status: 202,
+      body: { state: "order_recorded", command_id: original.command.command_id } });
+    assert.deepEqual(await original.row(), journalBefore);
+    assert.deepEqual(await snapshot(), recoveryBefore);
     const roleCount = Number((await postgres.raw("select count(*) as n from pg_roles where rolname ~ '^rifare_exec_[a-f0-9]{32}$'")).rows[0].n);
     const recover = (loseAck: boolean) => new Promise<{ code: number | null; output: string }>((resolveChild, reject) => {
       const processChild = spawn(process.execPath, ["run.mjs", "exec", __filename], { cwd: process.cwd(), env: { ...process.env,
@@ -148,12 +189,14 @@ export default async function verifyNativeCompletionBaseline({ container }: Exec
     try {
       const swapped = await recover(false); assert.equal(swapped.code, 1, swapped.output);
       assert.match(swapped.output, /NATIVE_ORIGINAL_PAYMENT_OUTCOME_UNAVAILABLE/);
+      assert.deepEqual(await checkShopOrder(), { status: 503, body: { state: "cart_unavailable" } });
     } finally {
       await postgres("order_cart").where({ cart_id: original.cart.id }).update({ order_id: observation.result_id });
       await postgres("order_payment_collection").where({ payment_collection_id: original.collection.id }).update({ order_id: observation.result_id });
     }
     assert.deepEqual(await snapshot(), recoveryBefore); assert.equal(Number((await postgres.raw(
       "select count(*) as n from pg_roles where rolname ~ '^rifare_exec_[a-f0-9]{32}$'")).rows[0].n), roleCount);
+    console.log("C12_SHOP_ORDER_STATUS_PASSED");
     if (custody) writeFileSync(custody, JSON.stringify({
       source: process.env.RIFARE_C12_SOURCE, original_id: original.command.command_id,
       privacy: { merchant: fixture.merchant, customer_id: fixture.customer.id,

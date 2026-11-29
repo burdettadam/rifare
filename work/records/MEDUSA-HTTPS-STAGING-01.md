@@ -354,3 +354,25 @@ explicit click. The standalone build, 164 development tests and 50 compiled
 HTTP checks passed. Both independent reviews cleared this browser change.
 The disposable browser and database were retired. The Rifare primary checkout
 was the sole writer, with zero linked worktrees.
+
+### Shopper order status after a lost acknowledgement
+
+The account cart keeps the original request available after reload when
+the corresponding cart has closed. An unresolved claim shows that the
+outcome is uncertain. The local fenced checkout path reports a recorded
+order only after matching the original completed cart, order and payment
+authorization against native records.
+
+The compiled native completion fixture lost its checkout acknowledgement.
+The status route returned the original recorded order state, refused
+substituted order links and left the journal and native rows unchanged.
+The fixture resolver refused any provider call. Chrome exercised the
+closed-cart reload and both status messages using simulated responses.
+The standalone build, 164 development tests and 50 compiled HTTP checks
+passed.
+
+Authority review identified wording that implied an unresolved worker was
+running. The revised response describes uncertainty, and both independent
+reviews cleared the change. Both disposable databases and test processes
+were retired with zero login-capable fixture worker roles remaining.
+The primary Rifare checkout was the sole writer with zero linked worktrees.
