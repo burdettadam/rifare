@@ -292,13 +292,26 @@ recorded. Re-read the product and its variant image links after the update.
 [Same-origin restore](../work/records/MEDUSA-HTTPS-STAGING-01.md#catalog-media-restore-and-receiving-access)
 [Different-origin restore](../work/records/MEDUSA-HTTPS-STAGING-01.md#catalog-media-at-a-different-origin)
 
+For a full logical backup of an isolated Rifare PostgreSQL cluster, use a
+dedicated, non-superuser backup login. Give it database connection, schema
+usage and `SELECT` on the tables and sequences included in the archive.
+`pg_dump` normally requires reading every row. Tables with forced row-level
+security need a backup identity with `BYPASSRLS`. This attribute applies
+across the cluster wherever the role can connect and has read privileges.
+Keep the login outside the application runtime. Verify effective privileges
+from role memberships and `PUBLIC` grants. Confirm PostgreSQL refuses role
+assumption, sequence updates and owner-only application function calls.
+Keep `pg_dump`'s default full-row behavior and refresh read grants for new
+objects after migrations.
+[PostgreSQL pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html)
+
 For a receiving installation, provision the restore roles and new credentials
-before restoring. Use an authorized backup identity that can read every row in
-tables with forced row-level security. Keep these credentials outside the
-application runtime. Preserve the archive's grants and revocations, and verify
-that the runtime cannot alter the journal, change migration history, or invoke
-its owner-only maintenance functions. See the
-[receiving-operator rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#receiving-operator-database-restore).
+before restoring through the receiving database owner. Preserve archive
+grants and revocations. A source backup ACL can be restored using a `NOLOGIN`
+role of the same name. Keep the source backup credential in its original
+custody. Verify that the receiving runtime cannot alter the journal, change
+migration history, or invoke its owner-only maintenance functions.
+[Receiving-operator rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#receiving-operator-database-restore)
 
 Keep receiving ingress private while establishing Admin access. Use the
 native invitation above when the receiving operator needs a new account.

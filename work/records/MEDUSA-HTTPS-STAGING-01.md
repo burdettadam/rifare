@@ -515,6 +515,30 @@ Rifare had one primary checkout and zero linked worktrees. Hosted ingress,
 operational review of restored accounts, connected provider qualification and
 commercial acceptance remain open.
 
+#### Separate backup login
+
+At `26210a2`, a dedicated non-superuser login backed up a disposable
+Rifare PostgreSQL 16.14 database. PostgreSQL first refused the full dump
+under forced row-level security. With `BYPASSRLS` and only schema usage
+and read grants on application tables and sequences, the backup completed.
+The role had no memberships or sequence write privileges. It could not
+delete an application row, create a table, assume the migration owner,
+or run owner-only maintenance. A first assertion expecting zero callable
+security-definer functions was too broad. The corrected check found only
+the three intended read policy helpers.
+
+The receiving database owner restored that archive into a distinct
+cluster. It preserved a synthetic row protected by forced row-level
+security and preserved the policy flags. The receiving cluster used a
+non-login placeholder for source backup ACLs and separate runtime
+credentials. The original runtime password was refused. The two
+HTTPS rehearsals passed 15 source and 16 receiving checks. The standalone
+build and all 165 local development checks passed. The two clusters,
+archive and temporary build outputs were
+retired. Hosted backup custody and grants still require review on the
+assigned cluster.
+[PostgreSQL role attributes](https://www.postgresql.org/docs/16/role-attributes.html)
+
 ### Receiving Admin access cutover
 
 The exact `f7cc32b` standalone application built on Linux amd64 and ran against
