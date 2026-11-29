@@ -438,3 +438,21 @@ unchanged. Both independent source reviews cleared the change. The disposable
 database and TLS peer were retired. Rifare had one primary checkout and zero
 linked worktrees. Cancellation of work inside a real signer remains with its
 operator.
+
+### Lost proof acknowledgement recovery
+
+The configured server entry point recovers an unobserved, claimed proof using
+the credential owner's original bytes. The native continuation verifies the
+digest, owner, cart and provider origin before it retrieves the original
+challenge. It retains the same submission acknowledgement and clears private
+proof copies. The credential owner retains the original bytes in its custody.
+
+At `c884db4`, the standalone build, 164 development tests and 19 compiled
+continuation groups passed. The synthetic mTLS peer received the first proof
+and withheld its acknowledgement. After restart of the continuation, the
+server recovered the same challenge and sent the identical proof form. It
+recorded the peer's original submission ID without sending FINALIZE. Wrong
+bytes, owner, origin, unclaimed proof and an already observed acknowledgement
+were refused without provider requests. Both independent source reviews cleared
+the change. The disposable database and TLS peer were retired. Rifare had one
+primary checkout and zero linked worktrees.
