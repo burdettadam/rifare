@@ -102,6 +102,26 @@ synthetic sign-in and account setup, authenticated Admin access, and the
 checkout, payment, refund and cancellation holds. All three disposable
 containers and their temporary build outputs were retired.
 
+At `7a92d90`, the source install explicitly included the Medusa build
+dependencies with `NODE_ENV=production` already set. The earlier
+`c4983ef` attempt under that environment omitted `ts-node` and failed to
+load the TypeScript config. With the revised install, the Linux amd64
+build, relocated production install with `--omit=dev`, and production
+dependency check passed. The standalone lock matched the source lock.
+Independent regression review cleared the install command.
+
+The pinned Protocol fixture matched its recorded Git blob and SHA-256.
+All three upstream signature and tampering checks passed. Windows
+typechecking and 164 development tests passed on `c4983ef`. A standalone
+native run at that revision reached 15 continuation checks before
+failing a request observation time check. The `7a92d90` run passed all
+19 continuation checks with synthetic mTLS, including lost proof and
+FINALIZE acknowledgement recovery. Its separate payment suite passed
+four checks before a request currentness refusal. The Linux payment
+suite remains incomplete and the two refusals require diagnosis.
+All disposable databases, containers, and build mounts were retired.
+The pinned Protocol fixture stayed in its existing local custody.
+
 At `dec6464`, `npm audit --omit=dev --json` for the standalone server
 received HTTP 200 from the public npm advisories endpoint, exited 0,
 and reported zero findings on November 29, 2026 UTC. This is a point-in-time
