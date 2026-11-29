@@ -108,11 +108,14 @@ export async function readOriginalPaymentOutcome(tx: Postgres, original: Origina
         amount_minor_units: money(row.raw_amount, true), deleted: timestamp(row.deleted_at) !== null })), transactions: [] };
   }
   const references = [...captureFacts.map(row => row.id), ...refundFacts.map(row => row.id)];
-  const transactions = references.length ? await bounded(tx("order_transaction").whereIn("reference_id", references)
+  // Medusa's bulk refund workflow records an amount against the payment ID.
+  // Keep that evidence distinct from a transaction naming an individual refund.
+  const transactions = payment ? await bounded(tx("order_transaction").where(builder =>
+    builder.whereIn("reference_id", references).orWhere({ reference: "refund", reference_id: payment.id }))
     .select("id", "order_id", "reference", "reference_id", "currency_code", "raw_amount", "deleted_at"), 200) : [];
   requireValue(transactions.every(row => order && row.order_id === order.id && row.currency_code === original.command.currency &&
     (row.reference === "capture" && captureFacts.some(capture => capture.id === row.reference_id) ||
-      row.reference === "refund" && refundFacts.some(refund => refund.id === row.reference_id))));
+      row.reference === "refund" && (row.reference_id === payment?.id || refundFacts.some(refund => refund.id === row.reference_id)))));
   const transactionFacts = transactions.map(row => ({ id: nativeId(row.id, "ordtrx_"), reference: row.reference as string,
     reference_id: row.reference_id as string, amount_minor_units: money(row.raw_amount, true), deleted: timestamp(row.deleted_at) !== null }));
   if (order) order.transactions = transactionFacts;
