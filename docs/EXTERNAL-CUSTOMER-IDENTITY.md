@@ -61,8 +61,19 @@ unqualified.
 
 `POST /auth/customer/external-oidc` requires the exact configured Origin and an
 empty body. It returns the authorization location and a browser binding cookie.
-The provider callback is the native API route; it returns a Medusa JWT as JSON.
-No storefront login page or token-delivery frontend is claimed. Callback requests
+The native API callback returns a Medusa JWT as JSON. The optional shop
+sign-in starts the same OIDC flow with a storefront request marker. On a
+successful shop callback, the native JWT goes into an HttpOnly SameSite=Lax
+cookie and the response redirects to `/shop`. HTTPS uses a Secure host-only
+`__Host-rifare_shop` cookie. The cookie expires after five minutes and the
+native validator still enforces the JWT's own expiry and MFA requirements.
+The shop receives only account status. Local sign-out clears the cookie and
+leaves the provider session in place. The shop can report that a verified
+identity still needs a customer account. Account creation and cart association
+remain separate work. Unknown or expired callback states use the native
+API error because their storefront context is unavailable.
+
+Callback requests
 must carry the initiating browser's cookie. POST callbacks also require the exact
 Origin. Duplicate/ambiguous parameters, arbitrary redirects, other actor routes
 and unsupported register/reset/update operations are refused. The external profile

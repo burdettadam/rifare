@@ -86,6 +86,11 @@ cart ID in session storage for the configured region and channel. When a
 write response is uncertain, the shop tells the shopper to check the
 cart before retrying. Checkout and payment remain held.
 
+Set `RIFARE_SHOP_CUSTOMER_SIGN_IN=true` to show the shop sign-in controls
+when a catalog key and the external OIDC client are already configured.
+The [identity guide](EXTERNAL-CUSTOMER-IDENTITY.md) covers the callback,
+short-lived cookie, and provider prerequisites.
+
 ## HTTPS staging candidate
 
 The `staging-medusa` profile targets one host with Medusa and an isolated

@@ -2,6 +2,7 @@ import { defineMiddlewares } from "@medusajs/framework/http";
 import type { MiddlewareRoute } from "@medusajs/framework/http";
 import { identityMiddlewares } from "./identity-middleware";
 import { cartContextMiddlewares } from "./cart-context-middleware";
+import { shopAccountAuth } from "../storefront/identity";
 
 /** Cart preparation uses Medusa. An order UUID, login or public API key does
  * not replace the pending identity/approval bridge. No caller-controlled bypass.
@@ -24,5 +25,5 @@ export default defineMiddlewares({
         message: "This operation is unavailable while the identity and approval integration is being completed.",
       });
     }],
-  }))],
+  })), { matcher: "/shop/account", methods: ["GET"], middlewares: [shopAccountAuth] }],
 });

@@ -3,6 +3,7 @@ import type { AuthenticationInput, AuthenticationResponse, AuthIdentityProviderS
 import type { Configuration } from "openid-client" with { "resolution-mode": "import" };
 import type { ExternalIdentityConfig } from "../../config/local-commerce";
 import { browserBinding, digest, flowKey, flowLifetime, loginPath } from "./browser";
+import { markShopCallback, shopSignInEnabled, shopSignInHeader } from "../../storefront/identity";
 
 const refused = (): AuthenticationResponse => ({ success: false, error: "External authentication failed" });
 
@@ -68,6 +69,7 @@ export default class ExternalIdentityProvider extends AbstractAuthModuleProvider
       const state = oidc.randomState(), nonce = oidc.randomNonce(), verifier = oidc.randomPKCECodeVerifier();
       await service.setState(flowKey(state, browser), {
         state, nonce, verifier, binding: this.binding, expires: Date.now() + flowLifetime * 1000,
+        shop: shopSignInEnabled() && input.headers?.[shopSignInHeader] === "1",
       }, flowLifetime);
       const location = oidc.buildAuthorizationUrl(config, {
         redirect_uri: this.options.callbackUrl, scope: "openid email", response_type: "code", state, nonce,
@@ -91,6 +93,7 @@ export default class ExternalIdentityProvider extends AbstractAuthModuleProvider
       if (!flow || flow.state !== state || flow.binding !== this.binding ||
           typeof flow.expires !== "number" || flow.expires <= Date.now() ||
           typeof flow.nonce !== "string" || typeof flow.verifier !== "string") return refused();
+      if (flow.shop === true && shopSignInEnabled()) markShopCallback();
       const callback = new URL(this.options.callbackUrl);
       for (const [name, value] of Object.entries(parameters)) {
         if (typeof value !== "string" || !["code", "state", "iss", "error", "error_description"].includes(name)) return refused();

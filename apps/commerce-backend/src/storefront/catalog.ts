@@ -1,6 +1,7 @@
 import { shopCartScript } from "./cart";
+import { shopIdentityScript } from "./identity-ui";
 
-export function catalogPage(key: string, nonce: string, cart?: { region: string; channel: string }) {
+export function catalogPage(key: string, nonce: string, cart?: { region: string; channel: string }, signIn = false) {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -29,6 +30,7 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
     justify-content: space-between; flex-wrap: wrap; padding-block: .75rem; border-bottom: 1px solid #cdd6ca; }
   #cart { max-width: 46rem; overflow-wrap: anywhere; }
   a { color: #294c3c; text-underline-offset: .18em; }
+  header div { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
   nav { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
   button { font: inherit; color: #fff; background: #294c3c; border: 1px solid #294c3c;
     border-radius: .35rem; min-height: 2.75rem; padding: .35rem 1rem; cursor: pointer; }
@@ -36,13 +38,23 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
   button:disabled { color: #40534a; background: #e9efe5; border-color: #a3b1a7; cursor: default; }
   [hidden] { display: none; }
 </style>
-<body data-publishable-key="${key}" data-cart-region="${cart?.region ?? ""}" data-cart-channel="${cart?.channel ?? ""}">
-  <header><span>Rifare</span><a id="cart-link" href="/shop?cart=1" hidden>Cart</a></header>
+<body data-publishable-key="${key}" data-cart-region="${cart?.region ?? ""}" data-cart-channel="${cart?.channel ?? ""}"
+  data-customer-sign-in="${signIn}">
+  <header>
+    <span>Rifare</span>
+    <div>
+      <a id="cart-link" href="/shop?cart=1" hidden>Cart</a>
+      <span id="account-state" role="status"></span>
+      <button id="sign-in" type="button" hidden>Sign in</button>
+      <button id="sign-out" type="button" hidden>Sign out</button>
+    </div>
+  </header>
   <main>
     <a id="back" href="/shop" hidden>Back to shop</a>
     <h1>Shop</h1>
     <noscript><p>Enable JavaScript to browse the catalog.</p></noscript>
     <p id="status" role="status"></p>
+    <p id="identity-status" role="status"></p>
     <p id="cart-status" role="status" hidden></p>
     <div id="details" hidden>
       <p id="description" hidden></p>
@@ -125,6 +137,8 @@ export function catalogPage(key: string, nonce: string, cart?: { region: string;
     }
 
     ${shopCartScript}
+
+    ${shopIdentityScript}
 
     async function showProduct(productId) {
       const back = document.querySelector("#back");

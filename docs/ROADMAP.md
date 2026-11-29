@@ -8,8 +8,9 @@ the older diagnostic application before complete scenario equivalence (ADR-0093)
 2. Obtain the real provider endpoint and enrolled Rifare caller from the provider
    worker, then qualify the connected identity/delegation path. Shared login alone
    does not authorize a purchase.
-3. Connect [guest cart preparation](DEVELOPMENT.md#customer-catalog) to
-   customer sign-in and the qualified checkout flow. Map returns, exchanges, order changes,
+3. Connect [guest cart preparation and shop sign-in](DEVELOPMENT.md#customer-catalog)
+   to account setup, cart association, and the qualified checkout flow.
+   Map returns, exchanges, order changes,
    support and loyalty requirements to upstream capabilities.
 4. Qualify deployment, durability, receiving-operator transfer, dependency/license
    obligations and production acceptance before enabling real commerce effects.
