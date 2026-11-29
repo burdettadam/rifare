@@ -113,17 +113,21 @@ export default async function verifyIdentity({ container }: ExecArgs) {
   const server = spawn(process.execPath, ["run.mjs", "start", "--port", "19037"], {
     cwd: process.cwd(), env: { ...process.env, NODE_ENV: "test", DISABLE_MEDUSA_ADMIN: "true", RIFARE_WEB_ORIGIN: origin,
       RIFARE_IDENTITY_PROVIDER: "synthetic-oidc", RIFARE_OIDC_ISSUER: issuer, RIFARE_OIDC_CLIENT_ID: clientId,
+      RIFARE_SHOP_CUSTOMER_SIGN_IN: "true", RIFARE_CATALOG_PUBLISHABLE_KEY: keys[0].token,
       RIFARE_OIDC_CLIENT_SECRET: clientSecret, RIFARE_OIDC_CALLBACK_URL: callback, RIFARE_OIDC_SIGNING_ALG: "RS256" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let serverLog = "";
   for (const stream of [server.stdout, server.stderr]) stream.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-16000); });
   const serverExit = new Promise<void>((resolve) => server.once("exit", () => resolve()));
-  const request = async (path: string, options: { method?: string; body?: unknown; cookie?: string; token?: string; origin?: string } = {}) => {
+  const request = async (path: string, options: {
+    method?: string; body?: unknown; cookie?: string; token?: string; origin?: string; shop?: boolean; redirect?: RequestRedirect;
+  } = {}) => {
     const response = await fetch(path.startsWith(origin) ? path : origin + path, {
-      method: options.method ?? "GET", redirect: "error", signal: AbortSignal.timeout(15000),
+      method: options.method ?? "GET", redirect: options.redirect ?? "error", signal: AbortSignal.timeout(15000),
       headers: { "content-type": "application/json", "x-publishable-api-key": keys[0].token,
         ...(options.origin === "omit" ? {} : { origin: options.origin ?? origin }),
+        ...(options.shop ? { "x-rifare-shop-sign-in": "1" } : {}),
         ...(options.cookie ? { cookie: options.cookie } : {}), ...(options.token ? { authorization: `Bearer ${options.token}` } : {}) },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
@@ -131,9 +135,9 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     let value: any; try { value = JSON.parse(text); } catch { value = { message: text.slice(0, 300) }; }
     return { status: response.status, value, headers: response.headers };
   };
-  const begin = async (nextScenario: Scenario = {}, cookie?: string) => {
+  const begin = async (nextScenario: Scenario = {}, cookie?: string, shop = false) => {
     scenario = nextScenario;
-    const start = await request("/auth/customer/external-oidc", { method: "POST", body: {}, cookie });
+    const start = await request("/auth/customer/external-oidc", { method: "POST", body: {}, cookie, shop });
     assert.equal(start.status, 200, `begin: ${JSON.stringify(start.value)}; ${serverLog}`);
     assert.ok(start.value.location);
     const responseCookie = start.headers.get("set-cookie");
@@ -233,6 +237,31 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     assert.equal((await request(wrongState.url, { cookie: wrongState.cookie })).status, 200);
     checks.push("unknown-state-does-not-consume-pending-login");
 
+    const shopCredential = async (flow: Awaited<ReturnType<typeof begin>>) => {
+      const completed = await request(flow.url, { cookie: flow.cookie, redirect: "manual" });
+      assert.equal(completed.status, 303);
+      assert.equal(completed.headers.get("location"), "/shop");
+      assert.equal(completed.value.token, undefined);
+      const scoped = completed.headers.getSetCookie().find((value) => value.startsWith("rifare_shop="));
+      assert.ok(scoped);
+      assert.match(scoped, /Path=\/shop(?:;|$)/);
+      assert.match(scoped, /HttpOnly/);
+      assert.match(scoped, /SameSite=Lax/);
+      assert.match(scoped, /Max-Age=300/);
+      assert.doesNotMatch(scoped, /Domain=/);
+      return scoped.split(";", 1)[0];
+    };
+    const unassociatedShop = await shopCredential(await begin({}, pending.cookie, true));
+    assert.deepEqual((await request("/shop/account", { cookie: unassociatedShop })).value, { state: "setup_required" });
+    checks.push("shop-credential-does-not-create-a-customer");
+    const refusedShop = await begin({ wrongSignature: true }, pending.cookie, true);
+    const refuseCallback = await request(refusedShop.url, { cookie: refusedShop.cookie, redirect: "manual" });
+    assert.equal(refuseCallback.status, 303);
+    assert.equal(refuseCallback.headers.get("location"), "/shop?sign-in=failed");
+    assert.equal(refuseCallback.headers.get("set-cookie"), null);
+    assert.equal(refuseCallback.value.token, undefined);
+    checks.push("failed-shop-callback-redirects-without-credential");
+
     const mismatchedEmail = await request("/store/customers", { method: "POST", token: first.value.token, body: { email: "other@example.invalid" } });
     assert.equal(mismatchedEmail.status, 401);
     const account = await request("/store/customers", { method: "POST", token: first.value.token, body: { email, first_name: "Synthetic" } });
@@ -247,6 +276,36 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     });
     const me = await request("/store/customers/me", { token: repeated.value.token });
     assert.equal(me.status, 200); assert.equal(me.value.customer.id, customer.id);
+
+    const shopFlow = await begin({}, pending.cookie, true);
+    const apiFlow = await begin({}, pending.cookie);
+    const [shopCookie, apiCallback] = await Promise.all([
+      shopCredential(shopFlow),
+      request(apiFlow.url, { cookie: apiFlow.cookie }),
+    ]);
+    assert.equal(apiCallback.status, 200);
+    assert.ok(apiCallback.value.token);
+    assert.equal(apiCallback.headers.get("set-cookie"), null);
+    assert.deepEqual((await request("/shop/account", { cookie: shopCookie })).value, { state: "signed_in" });
+    assert.deepEqual((await request("/shop/account", { token: apiCallback.value.token })).value, { state: "signed_out" });
+    assert.deepEqual((await request("/shop/account", { cookie: shopCookie + "; " + shopCookie })).value, { state: "signed_out" });
+    assert.equal((await request(shopFlow.url, { cookie: shopFlow.cookie })).status, 401);
+    assert.equal((await request("/store/customers/me", { cookie: shopCookie })).status, 401);
+    assert.equal((await request("/admin/users/me", { cookie: shopCookie })).status, 401);
+    checks.push("concurrent-shop-and-api-callbacks-keep-separate-response-surfaces");
+    const priorAccountMetadata = (await auth.retrieveAuthIdentity(customerClaims.auth_identity_id)).app_metadata;
+    try {
+      await auth.updateAuthIdentities({ id: customerClaims.auth_identity_id, app_metadata: { customer_id: null } });
+      assert.deepEqual((await request("/shop/account", { cookie: shopCookie })).value, { state: "signed_out" });
+    } finally {
+      await auth.updateAuthIdentities({ id: customerClaims.auth_identity_id, app_metadata: priorAccountMetadata });
+    }
+    checks.push("shop-account-rechecks-the-current-native-association");
+    assert.equal((await request("/shop/account", { method: "POST", cookie: shopCookie, origin: "omit" })).status, 403);
+    const logout = await request("/shop/account", { method: "POST", cookie: shopCookie });
+    assert.equal(logout.status, 204);
+    assert.match(logout.headers.get("set-cookie") ?? "", /^rifare_shop=;.*Max-Age=0/);
+    checks.push("shop-logout-clears-only-the-local-credential");
     const collision = await login({ claims: { sub: `different-${subject}` } });
     assert.equal(collision.status, 200);
     assert.notEqual(decode(collision.value.token).auth_identity_id, firstClaims.auth_identity_id);
@@ -275,6 +334,7 @@ export default async function verifyIdentity({ container }: ExecArgs) {
     const expiredInput = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ ...customerClaims, exp: Math.floor(Date.now() / 1000) - 60 })}`;
     const expired = `${expiredInput}.${createHmac("sha256", process.env.JWT_SECRET!).update(expiredInput).digest("base64url")}`;
     assert.equal((await request("/store/customers/me", { token: expired })).status, 401);
+    assert.deepEqual((await request("/shop/account", { cookie: `rifare_shop=${expired}` })).value, { state: "signed_out" });
     checks.push("native-store-api-rejects-expired-application-credential");
 
     const operatorLogin = await request("/auth/user/emailpass", { method: "POST", body: { email: operatorEmail, password } });

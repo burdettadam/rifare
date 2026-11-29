@@ -31,4 +31,20 @@ PostgreSQL and a synthetic provider. This included two overlapping starts
 with an established binding, one-use callbacks, wrong-browser refusal,
 and the unchanged commerce holds. The disposable database was retired.
 Independent authority and regression reviews cleared the source change.
-Hosted sign-in and storefront token delivery remain open.
+Hosted sign-in remains open.
+
+## Shop sign-in
+
+The opt-in shop callback uses the native Medusa credential and returns to
+`/shop` with an HttpOnly cookie. A local Chromium run with the synthetic
+provider passed sign-in, reload and sign-out. The page never received the
+credential in page JavaScript or script-accessible storage. The HTTPS response check
+verified the Secure host-prefixed cookie and refused a native MFA challenge
+response without issuing a cookie.
+
+The compiled native verifier passed 34 checks with disposable PostgreSQL.
+It covered concurrent shop and API callbacks, failed shop login, expiry,
+duplicate cookies, current association withdrawal, local sign-out and
+the retained commerce holds. All rehearsal databases were retired.
+Hosted consent and customer account creation and cart association in the
+shop remain open.

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { catalogPage } from "../../storefront/catalog";
+import { shopSignInEnabled } from "../../storefront/identity";
 
 export function GET(_req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -20,5 +21,5 @@ export function GET(_req: MedusaRequest, res: MedusaResponse) {
   ].join("; "));
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.type("html").send(catalogPage(key, nonce, cart));
+  res.type("html").send(catalogPage(key, nonce, cart, shopSignInEnabled()));
 }
