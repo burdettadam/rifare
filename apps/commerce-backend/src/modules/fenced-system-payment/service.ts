@@ -56,7 +56,7 @@ export default class FencedSystemPaymentProvider extends AbstractPaymentProvider
     const file = resolve(dirname(discoveryPath), "providers/system.js");
     const require = createRequire(discoveryPath);
     const version = JSON.parse(readFileSync(resolve(dirname(discoveryPath), "../package.json"), "utf8")).version;
-    if (version !== "2.23.0" || createHash("sha256").update(readFileSync(file)).digest("hex") !==
+    if (version !== "2.23.1" || createHash("sha256").update(readFileSync(file)).digest("hex") !==
         "d9689317d1d3ff82be30d6049f07d37fbef111b59441c2fb3adcc8eab44d0fdd") unavailable();
     const native = require(file);
     if (native.default !== native.SystemPaymentProvider || native.SystemPaymentProvider?.identifier !== "system") unavailable();
