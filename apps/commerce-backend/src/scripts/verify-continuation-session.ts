@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:https";
 import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ServerResponse, IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { resolve } from "node:path";
@@ -186,6 +187,7 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         return returnedProof;
       });
       const rejected = assert.rejects(pending, /NATIVE_CONTINUATION_UNAVAILABLE/);
+      const failSafe = setTimeout(release, 2000);
       try {
         await Promise.race([ready, pending]);
         assert.equal(Buffer.from(requestBytes!).toString(), before.request_bytes);
@@ -195,13 +197,42 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
         joined.close();
         assert.equal(signal!.aborted, true);
         assert.ok(requestBytes!.every(byte => byte === 0));
+        await rejected;
+        assert.deepEqual(returnedProof, proof, "Closing waited for the signer to return");
       } finally {
-        joined.close(); release();
+        clearTimeout(failSafe); joined.close(); release();
       }
-      await rejected;
+      await nextTurn();
       assert.ok(returnedProof.every(byte => byte === 0));
       assert.equal(requests.length, count);
       assert.deepEqual(await original.row(), before);
+    });
+    await check("managed-signer-deadline-releases-caller-and-clears-late-proof", async () => {
+      const expiring = await fixture.makeOriginal(true, 4);
+      const joined = await fixture.journal.openRetainedContinuation(expiring.command.command_id, fixture.context,
+        client, fixture.requestVerifier, fixture.verifier);
+      const before = await expiring.row(), count = requests.length;
+      let release!: () => void;
+      const held = new Promise<void>(resolve => { release = resolve; });
+      let signal: AbortSignal | undefined, requestBytes: Uint8Array | undefined, fallback = false;
+      const returnedProof = Buffer.from(proof);
+      const failSafe = setTimeout(() => { fallback = true; joined.close(); release(); }, 8000);
+      try {
+        await assert.rejects(joined.prepareManagedProof(async (input, abort) => {
+          requestBytes = input.compactRequest; signal = abort;
+          await held;
+          return returnedProof;
+        }), /NATIVE_CONTINUATION_UNAVAILABLE/);
+        assert.equal(fallback, false);
+        assert.equal(signal?.aborted, true);
+        assert.ok(Date.now() >= before.request_expires_at.getTime());
+        assert.ok(requestBytes?.every(byte => byte === 0));
+        assert.deepEqual(returnedProof, proof, "The caller waited for late proof bytes");
+      } finally { clearTimeout(failSafe); joined.close(); release(); }
+      await nextTurn();
+      assert.ok(returnedProof.every(byte => byte === 0));
+      assert.equal(requests.length, count);
+      assert.deepEqual(await expiring.row(), before);
     });
     await check("managed-signer-uses-exact-request-and-post-TLS-proof-admission", async () => {
       const retained = await original.row();
