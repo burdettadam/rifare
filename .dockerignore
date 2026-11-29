@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!apps/
+!apps/commerce-backend/
+!apps/commerce-backend/**
+!packages/
+!packages/**
+**/node_modules
+**/.medusa
+**/.env
+**/.env.*
+**/evidence
+**/static
+**/private-uploads
