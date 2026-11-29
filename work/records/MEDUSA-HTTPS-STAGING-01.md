@@ -575,3 +575,26 @@ The three disposable containers and temporary build mounts were retired.
 Rifare had one primary checkout and zero linked worktrees. This exercise
 covered readiness during a stalled local database and recovery after
 resumption. Hosted cutover and physical durability remain open.
+
+### PostgreSQL write-ahead log recovery
+
+The exact `7f082f7` standalone build ran on Linux amd64 behind Nginx with
+a disposable PostgreSQL 16.14 cluster. The runtime role observed `fsync`,
+`synchronous_commit`, and `full_page_writes` enabled. An authenticated
+Admin HTTPS request created a catalog tag and received 200. A separate
+runtime-role transaction changed that tag and remained open with an
+assigned transaction ID. PostgreSQL disconnected the transaction during
+an immediate shutdown. The rehearsal restarted the database against
+the same data directory and recorded automatic write-ahead log replay.
+[PostgreSQL immediate shutdown behavior](https://www.postgresql.org/docs/16/app-pg-ctl.html)
+
+During the outage, Nginx returned 503 for readiness and 200 for Medusa
+liveness. Readiness recovered without restarting Medusa. Admin retrieved
+the original tag ID and acknowledged value. The uncommitted value was
+absent. Admin session creation, synthetic OIDC account setup, and the
+checkout, payment, refund, and cancellation holds also passed.
+
+All three fixture containers and temporary mounts were retired. Rifare
+had one primary checkout and zero linked worktrees. The database used
+temporary memory-backed storage. Host power loss and durability of the
+selected deployment storage remain open.
