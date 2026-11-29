@@ -177,6 +177,15 @@ Rehearse a restore cutover with writes paused. Keep the known-good application
 revision and original database available throughout. Restore into a distinct
 database, apply current privacy facts from outside the backup when applicable,
 and check health, the operator session, and the commerce holds through HTTPS.
+For a receiving installation, provision the restore roles and new credentials
+before restoring. Use an authorized backup identity that can read every row in
+tables with forced row-level security. Keep these credentials outside the
+application runtime. Preserve the archive's grants and revocations, and verify
+that the runtime cannot alter the journal, change migration history, or invoke
+its owner-only maintenance functions. Review restored operator accounts
+separately from database and session credential rotation. See the
+[receiving-operator rehearsal](../work/records/MEDUSA-HTTPS-STAGING-01.md#receiving-operator-database-restore).
+
 Interrupt the restored target, route back to the original application and
 database, and repeat the checks before reopening ingress. Once the candidate
 has accepted writes, reconcile them and current refusal records before routing
