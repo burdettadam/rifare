@@ -71,6 +71,11 @@ outcome and confirm the provider result before retrying. Live refunds require
 original-outcome reconciliation with the selected payment provider, including
 canceled orders.
 
+Rifare returns `503 RIFARE_REFUND_RECONCILIATION_UNQUALIFIED` from the direct
+Admin refund endpoint. Operators can still read the payment record in Admin.
+Native order cancellation has a separate captured-payment refund path and needs
+its own connected qualification before use with a real payment provider.
+
 ## Standalone runtime dependency review
 
 At `12f2488`, the retained Windows standalone build from `1af53ea` had

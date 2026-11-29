@@ -296,3 +296,24 @@ canceled-order fixture retained one refund and an unresolved order outcome.
 Resolving and verifying that outcome remains a payment release gate. The
 [coverage map](../../docs/QUALIFICATION.md#native-post-purchase-coverage) records
 the ordinary merchant operations and remaining product requirements.
+
+## Direct Admin refund hold
+
+The pinned Admin refund route invokes `refundPaymentWorkflow`, which can
+reach the payment provider before the order credit-line workflow fails.
+Rifare now holds that direct POST with `503` while original-outcome
+reconciliation is unqualified. Native payment reads remain available to
+the authenticated operator.
+
+At `5b40981`, the standalone build and all 164 development tests passed.
+The compiled verifier passed 47 native groups on disposable PostgreSQL.
+It signed in a merchant, read a captured synthetic payment, then received
+the hold on a valid partial-refund request. The payment retained zero
+refunds. The later internal fixture refund and all prior native groups
+still passed. The database and test processes were retired. There was one
+primary checkout and zero linked checkouts.
+
+Independent authority and regression review cleared the direct route hold.
+The authority review identified captured-payment refunds in native order
+cancellation as a separate path. The release owner still needs to qualify
+that path and reconcile original provider refunds and Medusa bookkeeping.
