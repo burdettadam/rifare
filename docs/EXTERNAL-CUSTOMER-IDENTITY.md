@@ -111,7 +111,11 @@ to operators too, while their native session/refresh workflow remains available.
 
 Provider logout or grant revocation does not immediately revoke a previously
 issued Medusa JWT. Client-side token removal is local logout; upstream session
-termination is a separate action. Forced fresh authentication, step-up and instant
+termination is a separate action. Signing out from the account cart or its
+account-scoped browsing view returns to the public catalog at the same
+page offset. The browser retains the original cart and approval references
+for later recovery under current server-verified account ownership.
+Forced fresh authentication, step-up and instant
 revocation propagation are not established. The inspected Supabase implementation
 does not honor `prompt`/`max_age` as a forced-login contract and does not advertise
 standard end-session/revocation/introspection endpoints.
