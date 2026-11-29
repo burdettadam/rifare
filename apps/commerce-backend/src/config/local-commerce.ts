@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
 
@@ -57,6 +58,30 @@ export function adminBuildConfig() {
 type Environment = Readonly<Record<string, string | undefined>>;
 
 const loopback = new Set(["127.0.0.1", "[::1]"]);
+const qualifiedDnsName = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+function externalDnsHost(hostname: string) {
+  return qualifiedDnsName.test(hostname) && !isIP(hostname) && !hostname.toLowerCase().endsWith(".localhost");
+}
+
+function databaseTls(database: URL, staging: boolean, caFile: string | undefined) {
+  if (!["postgres:", "postgresql:"].includes(database.protocol) ||
+      !database.username || !database.password || database.pathname.length < 2 ||
+      database.hash || database.search) {
+    throw new Error("RIFARE_COMMERCE_LOCAL_DATABASE_REQUIRED");
+  }
+  if (loopback.has(database.hostname) && caFile === undefined) return false;
+  if (!staging || !caFile || !externalDnsHost(database.hostname)) {
+    throw new Error("RIFARE_COMMERCE_LOCAL_DATABASE_REQUIRED");
+  }
+  try {
+    const ca = readFileSync(caFile, "utf8");
+    if (!ca.includes("-----BEGIN CERTIFICATE-----")) throw new Error();
+    return { ca, rejectUnauthorized: true };
+  } catch {
+    throw new Error("RIFARE_COMMERCE_DATABASE_CA_REQUIRED");
+  }
+}
 
 export function cartContextConfig(env: Environment) {
   const merchant = env.RIFARE_MERCHANT_NAMESPACE;
@@ -110,7 +135,7 @@ export function externalIdentityConfig(env: Environment, webOrigin: string): Ext
   return { issuer: issuer.href, clientId, clientSecret, callbackUrl, webOrigin, signingAlgorithm, synthetic };
 }
 
-/** Loopback application and database, with optional HTTPS ingress in staging. */
+/** Loopback application with verified TLS for an explicitly configured hosted staging database. */
 export function localCommerceConfig(env: Environment) {
   cartContextConfig(env);
   const local = env.RIFARE_COMMERCE_PROFILE === "local-medusa" &&
@@ -150,16 +175,11 @@ export function localCommerceConfig(env: Environment) {
   } catch {
     throw new Error("RIFARE_COMMERCE_CONFIGURATION_REQUIRED");
   }
-  if (!["postgres:", "postgresql:"].includes(database.protocol) ||
-      !loopback.has(database.hostname) || !database.username || !database.password ||
-      database.pathname.length < 2 || database.hash || database.search) {
-    throw new Error("RIFARE_COMMERCE_LOCAL_DATABASE_REQUIRED");
-  }
+  const ssl = databaseTls(database, staging, env.RIFARE_DATABASE_CA_FILE);
   if (staging) {
     const origin = env.RIFARE_WEB_ORIGIN;
-    const dnsName = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(web.hostname);
-    if (web.protocol !== "https:" || !dnsName || isIP(web.hostname) ||
-        web.hostname.endsWith(".localhost") || (origin !== web.origin && origin !== web.origin + "/")) {
+    if (web.protocol !== "https:" || !externalDnsHost(web.hostname) ||
+        (origin !== web.origin && origin !== web.origin + "/")) {
       throw new Error("RIFARE_COMMERCE_STAGING_HTTPS_ORIGIN_REQUIRED");
     }
   } else if (web.protocol !== "http:" || !loopback.has(web.hostname) ||
@@ -178,7 +198,7 @@ export function localCommerceConfig(env: Environment) {
     plugins: [{ resolve: "@medusajs/cloud", options: { disabled: true } }],
     projectConfig: {
       databaseUrl: database.href,
-      databaseDriverOptions: { connection: { ssl: false } },
+      databaseDriverOptions: { connection: { ssl } },
       http: {
         storeCors: web.origin,
         adminCors: web.origin,
