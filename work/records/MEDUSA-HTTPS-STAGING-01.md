@@ -1013,3 +1013,18 @@ rehearsal. The pinned connector recognizes the token file option. The
 disposable project, network, temporary database and files were retired.
 The deployment operator still needs the assigned staging database and
 Cloudflare Access route to run hosted acceptance.
+
+### Cloudflare connector readiness
+
+Docker normally binds Cloudflare connector metrics to all container
+interfaces. Rifare binds metrics and readiness to loopback in its private
+application network namespace. Compose waits for the connector readiness
+check before reporting successful tunnel startup.
+
+The pinned cloudflared image accepted the flags from the rendered Compose
+configuration. Its readiness command returned failure, success and failure
+as an isolated loopback fixture switched from HTTP 503 to 200 and back.
+The fixture did not contact Cloudflare and was retired. Independent source
+review confirmed the loopback binding and the external Access verification
+requirement. The actual edge connection and restricted hostname remain
+pending.
