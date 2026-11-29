@@ -85,6 +85,23 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
     client = new wire.PublicDelegatedUseClient(config);
     const open = () => fixture.journal.openContinuationSession(bytes(original.command), bytes(original.descriptor), fixture.context,
       client, fixture.requestVerifier, fixture.verifier);
+    const reopen = () => fixture.journal.openContinuationRecovery(original.command.command_id, fixture.context,
+      client, fixture.requestVerifier, fixture.verifier);
+    const assertRecoveryOnly = (value: object) => {
+      assert.equal((value as { recovery_only?: boolean }).recovery_only, true);
+      for (const action of ["start", "prepareProof", "submitProof", "prepareFinalization", "finalize"]) {
+        assert.equal(action in value, false, "Recovery exposed " + action);
+      }
+    };
+    await check("missing-original-recovery-does-not-admit-or-send", async () => {
+      const count = requests.length, plaintext = applicationBytes;
+      const missing = randomUUID();
+      await assert.rejects(fixture.journal.openContinuationRecovery(missing, fixture.context,
+        client, fixture.requestVerifier, fixture.verifier));
+      assert.equal(requests.length, count);
+      assert.equal(applicationBytes, plaintext);
+      assert.equal(await fixture.postgres("rifare_operation").where({ original_command_uuid: missing }).first(), undefined);
+    });
     session = await open(); const challenge = await session.recover();
     let handle: unknown;
     await check("prepared-unclaimed-restart-with-retired-C7-cannot-first-dispatch-via-recovery", async () => {
@@ -94,7 +111,9 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       try {
         const openPending = () => fixture.journal.openContinuationSession(bytes(pending.command), bytes(pending.descriptor), fixture.context, client, selected, fixture.verifier);
         pendingSession = await openPending(); await pendingSession.prepareProof(proof); pendingSession.close(); selected.close();
-        pendingSession = await openPending(); const bound = await pendingSession.recover();
+        pendingSession = await fixture.journal.openContinuationRecovery(pending.command.command_id, fixture.context, client, selected, fixture.verifier);
+        assertRecoveryOnly(pendingSession);
+        const bound = await pendingSession.recover();
         const before = await pending.row(), count = requests.length, plaintext = applicationBytes;
         assert.equal(before.proof_claimed_at, null); assert.equal(before.proof_submission_bytes, null);
         await assert.rejects(pendingSession.recoverProof(proof, bound));
@@ -113,10 +132,14 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       await assert.rejects(session.submitProof({}, challenge)); assert.equal(requests.length, before);
     });
     await check("explicit-proof-recovery-preserves-original-semantic-association", async () => {
-      const before = await original.row(); await session.recoverProof(proof, challenge);
-      const after = await original.row(); assert.equal(after.proof_submission_bytes, before.proof_submission_bytes);
-      assert.equal(after.proof_submission_observed_at.getTime(), before.proof_submission_observed_at.getTime()); assert.equal(proofCalls, 2);
-      const count = requests.length; await assert.rejects(session.recoverProof(Buffer.from("a.b.c"), challenge)); assert.equal(requests.length, count);
+      const before = await original.row(), recovering = await reopen();
+      try {
+        assertRecoveryOnly(recovering);
+        await recovering.recoverProof(proof, challenge);
+        const after = await original.row(); assert.equal(after.proof_submission_bytes, before.proof_submission_bytes);
+        assert.equal(after.proof_submission_observed_at.getTime(), before.proof_submission_observed_at.getTime()); assert.equal(proofCalls, 2);
+        const count = requests.length; await assert.rejects(recovering.recoverProof(Buffer.from("a.b.c"), challenge)); assert.equal(requests.length, count);
+      } finally { recovering.close(); }
     });
     await check("distinct-FINALIZE-is-durable-and-native-claimed-before-peer-body", async () => {
       const finalHandle = await session.prepareFinalization(), row = await original.row(); assert.ok(row.final_command_bytes);
@@ -125,7 +148,9 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       await assert.rejects(session.finalize(finalHandle)); assert.equal(finalCalls, 1);
     });
     await check("new-session-recovers-original-final-and-admits-only-correlated-signed-receipt", async () => {
-      session.close(); session = await open();
+      session.close(); client.close(); client = new wire.PublicDelegatedUseClient(config);
+      session = await reopen();
+      assertRecoveryOnly(session);
       const before = await original.row(), result = await session.recoverFinalization(); assert.equal(result.decision, "PERMIT"); assert.equal(finalCalls, 1);
       const observed = await session.recoverReceipt(), after = await original.row(); assert.equal(observed.execution_authorized, false);
       assert.equal(after.final_command_uuid, before.final_command_uuid); assert.equal(after.final_response_bytes, before.final_response_bytes);
@@ -142,17 +167,20 @@ export default async function verifyContinuationSession({ container }: ExecArgs)
       // Both SANs are valid and hit this actual peer. Without the origin guard,
       // these requests really reach the server; DNS/TLS refusal cannot fake zero I/O.
       const wrong = new wire.PublicDelegatedUseClient({ ...config, origin: "https://127.0.0.1:" + address.port });
-      const otherSession = await fixture.journal.openContinuationSession(bytes(original.command), bytes(original.descriptor), fixture.context,
+      const normal = await fixture.journal.openContinuationSession(bytes(original.command), bytes(original.descriptor),
+        fixture.context, wrong, fixture.requestVerifier, fixture.verifier);
+      const otherSession = await fixture.journal.openContinuationRecovery(original.command.command_id, fixture.context,
         wrong, fixture.requestVerifier, fixture.verifier);
       try {
         const count = requests.length, plaintext = applicationBytes, before = await original.row();
-        await assert.rejects(otherSession.prepareFinalization());
+        await assert.rejects(normal.prepareFinalization());
+        assertRecoveryOnly(otherSession);
         await assert.rejects(otherSession.recoverFinalization(), "changed-origin result recovery was accepted"); await assert.rejects(otherSession.recoverReceipt());
         assert.equal(requests.length, count); assert.equal(applicationBytes, plaintext); assert.deepEqual(await original.row(), before);
-      } finally { otherSession.close(); wrong.close(); }
+      } finally { normal.close(); otherSession.close(); wrong.close(); }
     });
     await check("retired-C7-trust-does-not-invent-current-verification-for-identical-proof-recovery", async () => {
-      fixture.requestVerifier.close(); session.close(); session = await open(); const challenge = await session.recover();
+      fixture.requestVerifier.close(); session.close(); session = await reopen(); const challenge = await session.recover();
       const before = await original.row(); await session.recoverProof(proof, challenge); assert.equal(proofCalls, 3);
       assert.equal((await original.row()).proof_submission_bytes, before.proof_submission_bytes);
       await assert.rejects(session.recoverVerifiedRequest());

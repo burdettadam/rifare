@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import OperationJournalService from "./service";
-import { openVerifiedAuthoritySession } from "./request-session";
+import { openVerifiedAuthorityRecovery, openVerifiedAuthoritySession } from "./request-session";
 import { authorityAdapters } from "./authority-assets";
 import { PreparedProofAssociation } from "./proof-association";
 
@@ -13,6 +13,24 @@ export async function openNativeContinuationSession(journal: OperationJournalSer
   descriptor: Uint8Array, context: Context, transport: unknown, requestVerifier: unknown, receiptVerifier: unknown) {
   const captured = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
   const native = await openVerifiedAuthoritySession(journal, input, descriptor, captured, transport, requestVerifier);
+  return Object.freeze({ ...await bindContinuation(journal, captured, native, transport, requestVerifier, receiptVerifier), start: native.start });
+}
+
+/** Reopen retained results without any first-dispatch actions. */
+export async function openNativeContinuationRecovery(journal: OperationJournalService, commandId: string,
+  context: Context, transport: unknown, requestVerifier: unknown, receiptVerifier: unknown) {
+  const captured = { actor: { ...context.actor }, salesChannelIds: [...context.salesChannelIds] };
+  const native = await openVerifiedAuthorityRecovery(journal, commandId, captured, transport, requestVerifier);
+  const { operation, recover, verifyRequest, recoverVerifiedRequest, describeVerifiedRequest,
+    recoverProof, recoverFinalization, recoverReceipt, close } =
+      await bindContinuation(journal, captured, native, transport, requestVerifier, receiptVerifier);
+  return Object.freeze({ operation, recovery_only: true as const, recover, verifyRequest, recoverVerifiedRequest,
+    describeVerifiedRequest, recoverProof, recoverFinalization, recoverReceipt, close });
+}
+
+async function bindContinuation(journal: OperationJournalService, captured: Context,
+  native: Omit<Awaited<ReturnType<typeof openVerifiedAuthorityRecovery>>, "recovery_only">,
+  transport: unknown, requestVerifier: unknown, receiptVerifier: unknown) {
   const commandId = native.operation.original_command_uuid;
   const owner = OperationJournalService.prototype, { wire, codec } = await authorityAdapters();
   const previous = await owner.prepareRecovery.call(journal, commandId, captured);
@@ -45,8 +63,8 @@ export async function openNativeContinuationSession(journal: OperationJournalSer
       return Object.freeze({ ...observed, execution_authorized: false, presentation_verified: false });
     } finally { form.fill(0); PreparedProofAssociation.prototype.close.call(prepared); forms.delete(prepared); }
   };
-  return Object.freeze({
-    operation: native.operation, start: native.start, recover: native.recover,
+  return {
+    operation: native.operation, recover: native.recover,
     verifyRequest: native.verifyRequest, recoverVerifiedRequest: native.recoverVerifiedRequest,
     describeVerifiedRequest: native.describeVerifiedRequest,
     async prepareProof(input: Uint8Array) {
@@ -126,5 +144,5 @@ export async function openNativeContinuationSession(journal: OperationJournalSer
       closed = true; cancellation.abort(); native.close();
       for (const form of forms) PreparedProofAssociation.prototype.close.call(form); forms.clear();
     },
-  });
+  };
 }

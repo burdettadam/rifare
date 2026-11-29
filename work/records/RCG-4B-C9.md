@@ -7,6 +7,22 @@ Writer/integration owner: root, canonical primary `rifare` checkout.
 Branch: `feat/medusa-proof-finalization`.
 Contract: [ADR-0087](../../docs/decisions/0087-native-proof-and-finalization.md).
 
+## Recovery by original command ID
+
+The internal continuation can reopen by retained START ID and current
+account context. The reopened session recovers already-claimed proof
+acknowledgements, final decisions and receipts through the existing
+origin, currentness and signature checks. First-dispatch methods are
+absent from the recovery session.
+
+The standalone build, 163 development checks and 11 compiled continuation
+checks passed. A fresh session and mTLS transport recovered the original
+decision and signed receipt. Missing IDs made no journal row, and an
+unclaimed proof or mismatched origin stopped before transport. The
+original request, decision and receipt bindings were preserved. The
+disposable database was retired. Provider enrollment and checkout
+execution remain open.
+
 The previous turn merged C8 after fixed-candidate qualification and both reviews,
 then retired its owned runtime and generated backend output. Source dependency
 cache, branch refs and evidence remain preserved. This turn verified clean
