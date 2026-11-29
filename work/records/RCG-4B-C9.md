@@ -329,3 +329,23 @@ Rifare has one active primary and zero linked checkouts, root owning its next
 [RCG-4B-C10](RCG-4B-C10.md) payment-association assignment. Source cache, required local
 configuration and refs remain preserved. The broad handoff goal stays active; C9
 local integration grants no connected provider or commerce-effect authority.
+
+## Mounted consumer continuation by original ID
+
+A server-owned proof consumer can now use the mounted checkout binding to
+join the exact verified journal original by ID. The opener rechecks the
+stored request under current trust, then exposes the existing one-use proof
+and finalization admissions. START remains outside the retained session.
+Historical recovery keeps its separate recovery-only entry.
+
+The compiled continuation suite passed 14 groups with disposable PostgreSQL,
+synthetic mTLS and signed request and receipt fixtures. It refused missing,
+unverified and retired-trust cases. Opening the mounted original left the
+journal row unchanged and sent zero requests. The session then exercised
+proof, one finalized original and receipt recovery through the synthetic peer.
+The standalone build, 164 development tests and 50 compiled HTTP checks passed.
+
+Both independent reviews cleared the scoped change. The synthetic mount and
+both disposable databases were retired. The Rifare primary checkout was the
+sole writer, with zero linked worktrees. The provider owner still supplies the
+enrolled caller and managed presentation input for connected qualification.

@@ -25,6 +25,14 @@ context. The recovery sessions expose recovery and request retrieval. The
 verified variant uses the pinned verifier and keeps verification handles private
 to that session. Currentness checks for presentation and execution still apply.
 
+A server-owned consumer with verified native customer context can use
+`openShopCheckoutContinuation(scope, commandId, context)` to select the enrolled
+binding and join an existing verified request. The journal's
+`openRetainedContinuation` opens that exact original and rechecks its request
+under current trust. The session begins at proof preparation and uses the
+existing one-use proof and finalization claims. The managed credential owner
+supplies the exact presentation bytes.
+
 `openContinuationRecovery(commandId, context, transport, requestVerifier,
 receiptVerifier)` adds access to retained proof, final-decision and receipt
 recovery. It does not make first-dispatch actions available. Recovering a
