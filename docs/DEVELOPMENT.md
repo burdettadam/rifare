@@ -137,7 +137,9 @@ When the server has a checkout authority resolver, **Request approval** submits
 the reviewed cart. After an uncertain response, **Check approval request** resumes
 the original. The tab retains the command ID for the selected cart across a
 reload. A first request that never reached native admission cannot be resumed
-from the ID alone. Review details and proof remain in the page.
+from the ID alone. If a recovery check fails and the same review is still
+current in the page, **Request approval** can retry the same original.
+Review details and proof remain in the page.
 After a confirmed decline, the shopper can review checkout again and submit
 a fresh request.
 

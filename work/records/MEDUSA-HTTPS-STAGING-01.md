@@ -265,6 +265,18 @@ hosted rehearsal still needs the assigned host and its backup and ingress
 configuration. Recovery of accepted orders, payments and current privacy
 refusals must be qualified for the deployed target before enabling those effects.
 
+#### Retry with the same checkout review
+
+At `1b36c32`, Chromium exercised the compiled shop with synthetic approval
+responses. The first submission and recovery check both returned 503.
+While the original review was current, an explicit retry sent the same
+cart ID, command ID, expiry and proof. Recovery after expiry or a page
+reload sent only the retained command ID and kept submission unavailable.
+The browser made no automatic submissions. The Linux standalone build and
+165 development checks passed. Independent source reviews found no scoped
+blocker, and all four disposable containers were retired. Connected
+provider recovery remains a separate rehearsal.
+
 ### Approval status during a provider outage
 
 If the journal already holds the signed request, the storefront re-verifies it
