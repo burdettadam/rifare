@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ExecArgs } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import { beginClaimOrderWorkflow, cancelBeginOrderClaimWorkflow, capturePaymentWorkflow,
+import { beginClaimOrderWorkflow, cancelBeginOrderClaimWorkflow, cancelOrderWorkflow, capturePaymentWorkflow,
   completeCartWorkflow, refundPaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { nativePaymentFixture } from "./native-payment-fixture";
 import { operationJournalModule } from "../modules/operation-journal";
@@ -181,6 +181,37 @@ export default async function verifyPaymentOutcomes({ container }: ExecArgs) {
       const result = await noEffects(() => observe(orderedId));
       assert.equal(result.refunds.length, 1); assert.equal(result.order.summary.refunded_minor_units, "100");
       assert.equal(result.consistency.order_refund_transactions_complete, true);
+    });
+    const canceled = await makeAssociated(), canceledId = canceled.command.command_id;
+    const canceledPayment = await payments.authorizePaymentSession(canceled.session.id, {});
+    assert.ok(canceledPayment);
+    const { result: canceledOrder } = await completeCartWorkflow(container).run({ input: { id: canceled.cart.id } });
+    await capturePaymentWorkflow(container).run({ input: { payment_id: canceledPayment.id } });
+    await cancelOrderWorkflow(container).run({ input: { order_id: canceledOrder.id, no_notification: true } });
+    let cancellationTransactionId: string;
+    await check("C11-ORDER-CANCEL observes the native payment-referenced transaction without marking the individual refund matched", async () => {
+      const result = await noEffects(() => observe(canceledId));
+      assert.equal(result.order.id, canceledOrder.id);
+      assert.equal(result.order.status, "canceled");
+      assert.equal(result.refunds.length, 1);
+      assert.equal(result.refunds[0].status, "succeeded");
+      assert.equal(result.refunds[0].amount_minor_units, "1250");
+      const matching = result.order.transactions.filter((transaction: { reference: string }) => transaction.reference === "refund");
+      assert.equal(matching.length, 1);
+      assert.equal(matching[0].reference_id, canceledPayment.id);
+      assert.equal(matching[0].amount_minor_units, "-1250");
+      assert.equal(matching[0].deleted, false);
+      assert.equal(result.consistency.order_refund_transactions_complete, false);
+      assert.equal(result.live_provider_status_verified, false);
+      cancellationTransactionId = matching[0].id;
+    });
+    await check("C11-ORDER-CANCEL-SCOPE refuses a payment-referenced transaction with a different order or currency", async () => {
+      await changed("order_transaction", cancellationTransactionId, { order_id: order.id }, () =>
+        noEffects(() => assert.rejects(observe(canceledId), /NATIVE_ORIGINAL_PAYMENT_OUTCOME_UNAVAILABLE/)));
+      await changed("order_transaction", cancellationTransactionId, { currency_code: "eur" }, () =>
+        noEffects(() => assert.rejects(observe(canceledId), /NATIVE_ORIGINAL_PAYMENT_OUTCOME_UNAVAILABLE/)));
+      const restored = await noEffects(() => observe(canceledId));
+      assert.ok(restored.order.transactions.some((transaction: { id: string }) => transaction.id === cancellationTransactionId));
     });
     await check("C11-CANCEL genuine native cancellation retains the original payment", async () => {
       const sample = await makeAssociated(), payment = await payments.authorizePaymentSession(sample.session.id, {}); assert.ok(payment);

@@ -165,3 +165,20 @@ remain open. Other provider/Supabase/ElevenID deployment workers remain untouche
 One active primary(root),zero linked/verification Rifare checkouts; source/refs/cache/
 private synthetic custody/raw evidence retained. Exact resource retirement follows
 integration and preserves all qualifying records; no outbound handoff package exists.
+
+## Original cancellation refund evidence
+
+Medusa's captured-payment cancellation wrote an order refund transaction
+referencing the original payment ID. The original-payment read now returns that
+transaction alongside the independently retained refund record and order credit
+facts. An exact refund match still requires a transaction keyed to the specific
+refund with the exact negative amount.
+
+At `7db1ea0`, the standalone build, 164 development tests and 29 compiled
+native payment-outcome checks passed. The captured cancellation returned the
+original native payment and refund. A transaction designated with another order
+or currency was refused. Each observation checked that it made no provider or
+payment service calls and left the native financial and commerce rows unchanged.
+Both independent reviews cleared the source change. The fixture database and
+verifier processes were retired. One primary checkout and zero linked worktrees
+were registered. The Admin holds remain in effect pending live reconciliation.
