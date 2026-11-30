@@ -1,0 +1,9 @@
+services:
+  app:
+    environment:
+      RIFARE_SHOP_AUTHORITY_FILE: /run/secrets/rifare-shop-authority
+    secrets: [rifare-shop-authority]
+
+secrets:
+  rifare-shop-authority:
+    file: ${RIFARE_STAGING_AUTHORITY_FILE:?Set the path to the private Rifare authority binding}
