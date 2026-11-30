@@ -1062,3 +1062,18 @@ roles without login access for source grants. The restored product, store,
 channel and region IDs matched, the journal existed, and runtime and API
 schema privileges matched. The temporary restore database was retired.
 Hosted interruption and rollback still need a staging window.
+
+### Hosted branded shopper sign-in
+
+The Rifare-only Supabase issuer serves the staging shopper flow. The
+browser stayed on the Rifare staging host between initiating shop sign-in
+and the verified return from the branded page. The browser rejected a
+tampered sign-in binding, created a synthetic shopper account and signed in
+again using the existing consent. All 166 local development checks passed.
+
+The tester claimed the existing guest cart, saved a synthetic delivery
+address, selected the staging shipping rate and reached the approval-required
+checkout preview. The hosted database had zero orders and payments. A
+checkout client certificate request and the exact native customer binding
+are in private custody. The connected test still needs a provider-signed
+certificate, a live endpoint, a test grant and the managed proof signer.
