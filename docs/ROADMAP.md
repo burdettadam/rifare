@@ -5,15 +5,13 @@ the older diagnostic application before complete scenario equivalence (ADR-0093)
 
 1. Finish native delegated checkout: original-outcome recovery, privacy and
    stale-worker controls; resolve actual findings with focused verifiers.
-2. Qualify Rifare on the assigned Docker Desktop host at
-   `https://rifare-staging.elevenidllc.com`. The database operator supplies the
-   isolated PostgreSQL destination and separate migration and runtime logins.
-   The Cloudflare operator supplies the Rifare tunnel and restricted Access policy.
-   The Rifare deployment operator then runs the
-   [hosted staging checks](DEVELOPMENT.md#https-staging-candidate), including
-   interruption and restore, and confirms the exact callback with the identity
-   provider owner. The [staging record](../work/records/MEDUSA-HTTPS-STAGING-01.md)
-   covers the local Docker and TLS rehearsals.
+2. Finish qualifying Rifare at `https://rifare-staging.elevenidllc.com`.
+   Docker Desktop, the restricted Cloudflare route and the dedicated Supabase
+   database are operational. The deployment operator verified the catalog,
+   guest cart and a local restore of the hosted database. Complete the live
+   customer callback and native Admin sign-in, then rehearse interruption
+   and rollback during an agreed staging window.
+   [Hosted staging evidence](../work/records/MEDUSA-HTTPS-STAGING-01.md#hosted-rifare-staging)
 3. Qualify connected delegated approval. The delegated-use provider operator
    supplies the deployed HTTPS endpoint, enrolled Rifare machine caller, trust
    and grants in private custody. The managed credential owner supplies the
