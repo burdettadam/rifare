@@ -2,7 +2,7 @@ import { shopCartScript } from "./cart";
 import { shopIdentityScript } from "./identity-ui";
 
 export function catalogPage(
-  key: string, nonce: string, cart?: { region: string; channel: string }, signIn = false, review = false, approval = false,
+  key: string, nonce: string, cart?: { region: string; channel: string }, signIn = false, review = false, approval = false, vehicleDemo = false,
 ) {
   return `<!doctype html>
 <html lang="en">
@@ -55,6 +55,7 @@ export function catalogPage(
   <header>
     <span>Rifare</span>
     <div>
+      ${vehicleDemo ? '<a href="/shop/vehicle-demo">Vehicle negotiation</a>' : ""}
       <a id="cart-link" href="/shop?cart=1" hidden>Cart</a>
       <a id="account-cart-link" href="/shop?cart=account" hidden>Account cart</a>
       <span id="account-state" role="status"></span>
@@ -190,7 +191,7 @@ export function catalogPage(
         method,
         headers,
         body: body ? JSON.stringify(body) : undefined,
-        credentials: "omit",
+        credentials: "same-origin",
         redirect: "error",
       });
     }
