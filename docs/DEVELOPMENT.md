@@ -268,6 +268,22 @@ docker compose -f deploy/compose.staging.yaml run --rm --no-deps --env-from-file
 docker compose -f deploy/compose.staging.yaml up -d --wait
 ```
 
+### Vehicle negotiation demo
+
+In restricted staging, set `RIFARE_DEMO_VEHICLE_PRODUCT_ID` to the published
+Medusa product for the fictional 2022 Alder Touring. The shop then links to
+`/shop/vehicle-demo`. The deterministic negotiation uses three buyer offers
+and dealer responses. Try $29,500 to reach agreement and $29,499.99 to see
+the agent walk away. The demo total consists of $26,700 for the vehicle,
+$450 documentation, $1,600 estimated tax and title, and $750 delivery.
+
+The staging fixture uses a $28,750 native vehicle line and a separate $750
+shipping rate. Sign in as the staging tester, open **Account cart**, and use
+**Find an account cart** to select the prepared vehicle cart. **Review checkout**
+shows the native total and the approval requirement. This fixture includes
+no applied payment or completed order. Provider enrollment and signed
+approval are required for the connected test.
+
 ### Cloudflare Tunnel origin
 
 Set the tunnel's service URL to `http://127.0.0.1:8080` and its HTTP Host
