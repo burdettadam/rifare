@@ -15,6 +15,7 @@ function fixture(disabled = false) {
   put(join(base, 'package.json'), JSON.stringify({ name: 'rifare-commerce-backend', private: true, scripts: { build: 'source build' } }));
   const lock = '{"name":"synthetic-lock","lockfileVersion":3}\n'; put(join(base, 'package-lock.json'), lock);
   put(join(base, 'run.mjs'), '// synthetic launcher\n');
+  for (const asset of ['rifare.webp', 'alder.webp']) put(join(base, 'src/storefront/assets', asset), asset);
   // This filesystem unit fixture has no application modules or env files. The
   // full Admin-enabled Medusa build and relocated browser are qualified separately.
   put(join(base, 'node_modules/@medusajs/framework/package.json'), '{"exports":{"./utils":"./utils.js"}}');
@@ -34,6 +35,9 @@ test('ADMIN-BUILD-BACKEND explicit disabled Admin preserves standalone backend a
     f.run(); const manifest = JSON.parse(readFileSync(join(f.output, 'package.json'), 'utf8'));
     assert.equal(manifest.scripts.start, 'node run.mjs start'); assert.equal(manifest.scripts.build, undefined);
     assert.equal(readFileSync(join(f.output, 'package-lock.json'), 'utf8'), f.lock);
+    for (const asset of ['rifare.webp', 'alder.webp']) {
+      assert.equal(readFileSync(join(f.output, 'src/storefront/assets', asset), 'utf8'), asset);
+    }
   } finally { f.dispose(); }
 });
 test('ADMIN-BUILD-COMPLETE packaged Admin entry assets preserve normal runtime commands', () => {

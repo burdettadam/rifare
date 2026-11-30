@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -57,6 +57,11 @@ manifest.scripts = {
 // helpers and source mutation checks. Keep its source command in the development
 // manifest rather than advertise it as a standalone runtime entry point.
 copyFileSync(resolve(application, "run.mjs"), resolve(output, "run.mjs"));
+const storefrontAssets = "src/storefront/assets";
+mkdirSync(resolve(output, storefrontAssets), { recursive: true });
+for (const file of ["rifare.webp", "alder.webp"]) {
+  copyFileSync(resolve(application, storefrontAssets, file), resolve(output, storefrontAssets, file));
+}
 // Keep lock bytes intact. npm ci checks the original dependency graph even
 // though scripts in the standalone manifest select compiled entry points.
 copyFileSync(resolve(application, "package-lock.json"), resolve(output, "package-lock.json"));
