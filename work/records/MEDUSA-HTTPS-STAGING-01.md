@@ -1028,3 +1028,37 @@ The fixture did not contact Cloudflare and was retired. Independent source
 review confirmed the loopback binding and the external Access verification
 requirement. The actual edge connection and restricted hostname remain
 pending.
+
+### Hosted Rifare staging
+
+Docker Desktop runs Medusa, Nginx and the Rifare Cloudflare Tunnel at
+`https://rifare-staging.elevenidllc.com`. All three services reported
+healthy and published no local ports. HTTP redirected to HTTPS. HTTPS
+redirected an anonymous client to Cloudflare Access. After operator sign-in,
+readiness and the Medusa Admin shell returned 200. The Admin catalog API
+returned 401 without a native Medusa session. Cloudflare reported the
+responses as dynamic. The native operator invitation was issued privately.
+
+Native Medusa migrations applied to the dedicated Supabase database over
+verified TLS. The runtime had its own login. It could read catalog data
+and write journal rows. Schema creation, migration role membership and
+migration-ledger writes were denied. Supabase API roles could not use the
+Rifare schema.
+
+An isolated test sales channel exposed one staged product. A guest cart
+retained one open line for that product. Rifare's separate OAuth client
+started a live ElevenID sign-in with the exact staging callback. Completed
+customer callback, account association and authenticated native Admin access
+are pending. The connected delegation test still requires the provider
+endpoint, caller enrollment, grant and signer. No payment or order was
+created during staging setup.
+
+The staging application schema was backed up over TLS and restored to
+disposable PostgreSQL 17. The migration login encountered forced row-level
+security and Supabase refused creation of a separate full-row backup login.
+The one-off archive used the project maintenance login with read-only
+transactions. The restore used `pg_trgm` 1.6, `unaccent` 1.1 and placeholder
+roles without login access for source grants. The restored product, store,
+channel and region IDs matched, the journal existed, and runtime and API
+schema privileges matched. The temporary restore database was retired.
+Hosted interruption and rollback still need a staging window.
