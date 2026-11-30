@@ -1,6 +1,7 @@
 import { authenticate } from "@medusajs/framework/http";
 import type { MiddlewareRoute, MedusaRequestHandler, AuthenticatedMedusaRequest } from "@medusajs/framework/http";
 import { externalIdentityConfig } from "../config/local-commerce";
+import { brandedSignInPath } from "../modules/external-identity/brand";
 import { browserBinding, issueBrowserBinding, loginPath } from "../modules/external-identity/browser";
 import { shopCallback, shopSignInEnabled } from "../storefront/identity";
 
@@ -12,6 +13,7 @@ export function identityMiddlewares(): MiddlewareRoute[] {
     res.setHeader("Referrer-Policy", "no-referrer");
     const deny = () => { res.status(403).json({ type: "not_allowed", message: "External authentication request refused" }); };
     const url = new URL(req.originalUrl, config.webOrigin);
+    if (url.pathname === brandedSignInPath && (req.method === "GET" || req.method === "POST")) return next();
     const callback = url.pathname === `${loginPath}/callback`;
     if (url.pathname !== loginPath && !callback) return deny();
     if (req.method !== "POST" && !(callback && req.method === "GET")) return deny();

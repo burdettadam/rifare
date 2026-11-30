@@ -98,6 +98,22 @@ associations. Each valid start renews the binding cookie for 300 seconds.
 Renewal retains the same browser binding so older pending states keep their
 original expiry and remain usable from that browser.
 
+## Rifare-branded shopper sign-in
+
+For an isolated Rifare Supabase Auth project, set the Site URL to the exact
+shop HTTPS origin and the OAuth authorization path to
+`/auth/customer/external-oidc/sign-in`. Register the confidential Rifare
+client with the normal exact callback and `client_secret_post`. Keep dynamic
+client registration disabled. Set `RIFARE_SHOP_AUTH_PUBLISHABLE_KEY` from that
+project to enable the branded page with the existing shopper sign-in settings.
+
+Rifare starts the provider authorization on the server and binds the returned
+authorization identifier to the initiating browser and OAuth state. The page
+displays Rifare sign-in and requests consent for the email scope. Credentials
+go to the configured Supabase Auth project through the server. The normal
+Medusa callback still verifies the OAuth code and associates the customer.
+The branded page is optional for deployments with an existing consent frontend.
+
 ## Credential lifetime and permissions
 
 With this profile enabled, Medusa application JWTs expire after five minutes.

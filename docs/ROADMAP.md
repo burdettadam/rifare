@@ -8,8 +8,8 @@ the older diagnostic application before complete scenario equivalence (ADR-0093)
 2. Finish qualifying Rifare at `https://rifare-staging.elevenidllc.com`.
    Docker Desktop, the restricted Cloudflare route and the dedicated Supabase
    database are operational. The deployment operator verified the catalog,
-   guest cart and a local restore of the hosted database. Complete the live
-   customer callback and native Admin sign-in, then rehearse interruption
+   guest cart, branded shopper sign-in and a local restore of the hosted database.
+   Complete native Admin sign-in, then rehearse interruption
    and rollback during an agreed staging window.
    [Hosted staging evidence](../work/records/MEDUSA-HTTPS-STAGING-01.md#hosted-rifare-staging)
 3. Qualify connected delegated approval. The delegated-use provider operator

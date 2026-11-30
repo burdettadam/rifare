@@ -2,6 +2,7 @@ import { AbstractAuthModuleProvider, MedusaError } from "@medusajs/framework/uti
 import type { AuthenticationInput, AuthenticationResponse, AuthIdentityProviderService, ILockingModule } from "@medusajs/framework/types";
 import type { Configuration } from "openid-client" with { "resolution-mode": "import" };
 import type { ExternalIdentityConfig } from "../../config/local-commerce";
+import { brandedAuthorization, brandedKey } from "./brand";
 import { browserBinding, digest, flowKey, flowLifetime, loginPath } from "./browser";
 import { markShopCallback, shopSignInEnabled, shopSignInHeader } from "../../storefront/identity";
 
@@ -67,15 +68,17 @@ export default class ExternalIdentityProvider extends AbstractAuthModuleProvider
       const oidc = await import("openid-client");
       const config = await this.configuration();
       const state = oidc.randomState(), nonce = oidc.randomNonce(), verifier = oidc.randomPKCECodeVerifier();
+      const shop = shopSignInEnabled() && input.headers?.[shopSignInHeader] === "1";
       await service.setState(flowKey(state, browser), {
         state, nonce, verifier, binding: this.binding, expires: Date.now() + flowLifetime * 1000,
-        shop: shopSignInEnabled() && input.headers?.[shopSignInHeader] === "1",
+        shop,
       }, flowLifetime);
       const location = oidc.buildAuthorizationUrl(config, {
         redirect_uri: this.options.callbackUrl, scope: "openid email", response_type: "code", state, nonce,
         code_challenge_method: "S256", code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       });
-      return { success: true, location: location.href };
+      return { success: true, location: shop && brandedKey()
+        ? await brandedAuthorization(location, this.options.webOrigin, browser, state) : location.href };
     } catch { return refused(); }
   }
 
