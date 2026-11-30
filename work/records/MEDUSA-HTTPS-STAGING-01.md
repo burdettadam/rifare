@@ -1077,3 +1077,13 @@ checkout preview. The hosted database had zero orders and payments. A
 checkout client certificate request and the exact native customer binding
 are in private custody. The connected test still needs a provider-signed
 certificate, a live endpoint, a test grant and the managed proof signer.
+
+### Rifare shopper theme
+
+The Rifare wordmark, evergreen and lime palette, and shared layout are live
+on restricted staging across the shop, branded sign-in, account cart, and
+vehicle negotiation demo. The container build packaged both WebP assets,
+all 168 local checks passed, and the app, origin, and tunnel reported
+healthy. Browser checks at 1280 and 390 px covered catalog and product
+rendering, branded tester sign-in, the account cart, and three negotiation
+rounds. The demo agreed at $29,500.00 and refused at $29,499.99.

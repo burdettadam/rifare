@@ -1,60 +1,60 @@
 import { shopCartScript } from "./cart";
 import { shopIdentityScript } from "./identity-ui";
+import { shopBrand, shopTheme } from "./theme";
 
 export function catalogPage(
-  key: string, nonce: string, cart?: { region: string; channel: string }, signIn = false, review = false, approval = false, vehicleDemo = false,
+  key: string, nonce: string, cart?: { region: string; channel: string }, signIn = false, review = false, approval = false, vehicleDemo?: string,
 ) {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shop · Rifare</title>
-<style nonce="${nonce}">
-  :root { font: 100%/1.5 system-ui, sans-serif; color: #21332b; background: #f7f8f2; }
-  body { margin: 0; }
-  header { padding: 1rem max(1.25rem, calc((100vw - 72rem) / 2)); border-bottom: 1px solid #cdd6ca;
-    background: #e9efe5; font-weight: 700; letter-spacing: .03em;
-    display: flex; justify-content: space-between; gap: 1rem; }
-  main { box-sizing: border-box; max-width: 76rem; margin: auto; padding: 2.5rem 1.25rem; }
-  h1 { font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1.1; margin: 0 0 1rem; overflow-wrap: anywhere; }
-  p { margin: 0 0 1rem; }
-  #products { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem;
-    grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
-  #products li { background: #fff; border: 1px solid #cdd6ca; border-radius: .5rem; }
-  #products h2 { margin: 1rem; font-size: 1.1rem; overflow-wrap: anywhere; }
-  img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #f0f3ed; }
-  #details { max-width: 46rem; overflow-wrap: anywhere; }
-  #details img { margin-block: 0 1.25rem; }
-  #description { white-space: pre-wrap; }
+<style nonce="${nonce}">${shopTheme}
+  main { max-width: var(--content); margin: auto; padding: clamp(1.35rem, 4vw, 3.5rem) clamp(1rem, 4vw, 2rem) 4rem; }
+  #site-shop-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); min-height: 23rem; overflow: hidden;
+    margin: 0 0 2.8rem; border-radius: 1.25rem; background: var(--green); color: var(--surface); }
+  .shop-hero-copy { align-self: center; padding: clamp(1.5rem, 5vw, 3.5rem); }
+  .shop-hero-copy .eyebrow { color: var(--lime); }
+  .shop-hero-copy h2 { font-size: clamp(2.25rem, 5vw, 4.4rem); margin-bottom: 1rem; }
+  .shop-hero-copy p:not(.eyebrow) { color: #e4eee6; max-width: 30ch; }
+  .shop-hero-copy .button { color: var(--ink); background: var(--lime); border-color: var(--lime); }
+  .shop-hero-copy .button:hover { background: #e0f4bb; }
+  .shop-hero-image { width: 100%; height: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: center; }
+  #products { padding: 0; margin: 1.1rem 0 0; list-style: none; display: grid; gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); }
+  #products li { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  #products h2 { margin: 0; padding: 1.1rem; font: inherit; font-size: 1.05rem; font-weight: 700; }
+  #products a { color: var(--ink); text-decoration: none; }
+  #products a:hover { text-decoration: underline; }
+  :is(#products, #details) img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--soft); }
+  #details, #cart { max-width: 52rem; overflow-wrap: anywhere; }
+  #details img { margin-block: 0 1.25rem; border-radius: var(--radius); }
+  #description { white-space: pre-wrap; color: var(--muted); }
   #back { display: inline-block; margin-bottom: 1rem; }
-  #variants:has(button), #cart-items, #saved-account-carts { list-style: none; margin: 0 0 1rem; padding: 0; }
+  :is(#variants:has(button), #cart-items, #saved-account-carts) { list-style: none; margin: 0 0 1rem; padding: 0; }
+  :is(#variants, #cart-items) li:has(button) { display: flex; gap: .75rem; align-items: center;
+    justify-content: space-between; flex-wrap: wrap; padding-block: .75rem; border-bottom: 1px solid var(--line); }
+  #cart { padding: clamp(1rem, 4vw, 2rem); background: var(--surface); border-radius: var(--radius); border: 1px solid var(--line); }
+  #cart > button { margin: .35rem .3rem .35rem 0; }
+  #cart > section { margin-block: 1.25rem; }
   #saved-account-carts li { margin-block: .5rem; }
-  #cart-recovery { margin-top: 1.5rem; }
-  #cart-review { margin-top: 1.5rem; }
-  #review-amounts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1rem; }
-  #review-amounts dd { margin: 0; text-align: right; }
-  :is(#variants, #cart-items) li:has(button) { display: flex; gap: 1rem; align-items: center;
-    justify-content: space-between; flex-wrap: wrap; padding-block: .75rem; border-bottom: 1px solid #cdd6ca; }
-  #cart { max-width: 46rem; overflow-wrap: anywhere; }
-  a { color: #294c3c; text-underline-offset: .18em; }
-  header div { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+  #review-amounts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem 1rem; }
+  #review-amounts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   nav { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
-  button { font: inherit; color: #fff; background: #294c3c; border: 1px solid #294c3c;
-    border-radius: .35rem; min-height: 2.75rem; padding: .35rem 1rem; cursor: pointer; }
-  :is(a, button):focus-visible { outline: 3px solid #ad510c; outline-offset: 3px; }
-  button:disabled { color: #40534a; background: #e9efe5; border-color: #a3b1a7; cursor: default; }
-  #delivery { margin-block: 1.5rem; }
   #delivery-form:not([hidden]) { display: grid; gap: .75rem; max-width: 32rem; }
-  #delivery-form label { display: grid; gap: .25rem; }
-  #delivery-form :is(input, select) { font: inherit; box-sizing: border-box; width: 100%;
-    color: inherit; background: white; border: 1px solid #788a7c; border-radius: .3rem; padding: .45rem; }
-  [hidden] { display: none; }
+  #delivery-form label { display: grid; gap: .25rem; font-weight: 650; }
+  #delivery-form :is(input, select) { width: 100%; }
+  @media (max-width: 46rem) {
+    #site-shop-hero { grid-template-columns: 1fr; min-height: 0; }
+    .shop-hero-image { aspect-ratio: 16 / 9; }
+  }
 </style>
 <body data-publishable-key="${key}" data-cart-region="${cart?.region ?? ""}" data-cart-channel="${cart?.channel ?? ""}"
-  data-customer-sign-in="${signIn}" data-cart-review="${review}" data-cart-approval="${approval}">
-  <header>
-    <span>Rifare</span>
-    <div>
+  data-customer-sign-in="${signIn}" data-cart-review="${review}" data-cart-approval="${approval}" data-vehicle-demo="${vehicleDemo ?? ""}">
+  <header class="site-header"><div class="site-header-inner">
+    ${shopBrand}
+    <div class="site-actions">
       ${vehicleDemo ? '<a href="/shop/vehicle-demo">Vehicle negotiation</a>' : ""}
       <a id="cart-link" href="/shop?cart=1" hidden>Cart</a>
       <a id="account-cart-link" href="/shop?cart=account" hidden>Account cart</a>
@@ -64,9 +64,17 @@ export function catalogPage(
       <button id="claim-guest-cart" type="button" hidden>Keep guest cart</button>
       <button id="sign-out" type="button" hidden>Sign out</button>
     </div>
-  </header>
+  </div></header>
   <main>
     <a id="back" href="/shop" hidden>Back to shop</a>
+    ${vehicleDemo ? `<section id="site-shop-hero" aria-labelledby="vehicle-hero-title" hidden>
+      <div class="shop-hero-copy"><p class="eyebrow">Vehicle negotiation demo</p>
+        <h2 id="vehicle-hero-title">A better offer starts with your budget.</h2>
+        <p>Follow a buyer agent from the dealer's asking price to an offer within your limit.</p>
+        <a class="button" href="/shop/vehicle-demo">Explore vehicle negotiation</a>
+      </div>
+      <img class="shop-hero-image" src="/shop/media/alder.webp" alt="Illustration of the fictional Alder Touring">
+    </section>` : ""}
     <h1>Shop</h1>
     <noscript><p>Enable JavaScript to browse the catalog.</p></noscript>
     <p id="status" role="status"></p>
@@ -141,6 +149,10 @@ export function catalogPage(
     const params = new URLSearchParams(location.search);
     const accountCart = document.body.dataset.customerSignIn === "true" &&
       (params.get("cart") === "account" || params.get("basket") === "account");
+    const vehicleId = document.body.dataset.vehicleDemo;
+    const hero = document.querySelector("#site-shop-hero");
+    if (hero && !params.has("cart") && !params.has("product")) hero.hidden = false;
+    const vehicleImage = (product) => product.id === vehicleId ? "/shop/media/alder.webp" : undefined;
     const initialOffset = Number(params.get("offset"));
     let offset = Number.isSafeInteger(initialOffset) && initialOffset >= 0 && initialOffset % limit === 0
       ? initialOffset : 0;
@@ -173,7 +185,7 @@ export function catalogPage(
 
     function productCard(product, pageOffset) {
       const item = document.createElement("li");
-      const image = productImage(product.thumbnail);
+      const image = productImage(product.thumbnail || vehicleImage(product));
       if (image) item.append(image);
       const title = document.createElement("h2");
       const link = document.createElement("a");
@@ -222,7 +234,7 @@ export function catalogPage(
         document.querySelector("h1").textContent = product.title;
         document.title = product.title + " · Rifare";
         const details = document.querySelector("#details");
-        const image = productImage(product.thumbnail);
+        const image = productImage(product.thumbnail || vehicleImage(product));
         if (image) details.prepend(image);
         if (product.description) {
           const description = document.querySelector("#description");

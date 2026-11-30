@@ -23,5 +23,5 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   const review = Boolean(cartContextConfig(process.env));
   const approval = review && Boolean(await shopAuthorityResolver(req.scope));
-  res.type("html").send(catalogPage(key, nonce, shopCartConfig(), shopSignInEnabled(), review, approval, Boolean(vehicleDemoProduct())));
+  res.type("html").send(catalogPage(key, nonce, shopCartConfig(), shopSignInEnabled(), review, approval, vehicleDemoProduct()));
 }

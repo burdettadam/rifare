@@ -3,6 +3,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 
 import { brandedFlow, brandedKey, brandedSignInPath as route, oauthId } from "../../../../../modules/external-identity/brand";
 import { shopSignInEnabled } from "../../../../../storefront/identity";
+import { shopBrand, shopTheme } from "../../../../../storefront/theme";
 const callbackPath = "/auth/customer/external-oidc/callback";
 
 function config() {
@@ -33,22 +34,27 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return res.redirect(303, "/shop");
   }
   const nonce = randomBytes(18).toString("base64");
-  res.setHeader("Content-Security-Policy", `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
+  res.setHeader("Content-Security-Policy", `default-src 'none'; img-src 'self'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
   res.type("html").send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in | Rifare</title><style nonce="${nonce}">
-*{box-sizing:border-box}body{margin:0;background:#f5f5f0;color:#172722;font:16px/1.5 system-ui,sans-serif}
-main{width:min(100% - 2rem,28rem);margin:12vh auto;background:#fff;padding:clamp(1.5rem,5vw,3rem);border:1px solid #d7dbd3;border-radius:1rem}
-a{color:#225840}.brand{font-size:1.6rem;font-weight:750;text-decoration:none}h1{font-size:1.6rem;margin:1.5rem 0 .5rem}
-form{display:grid;gap:.85rem;margin-top:1.5rem}label{font-weight:600}input,button{width:100%;font:inherit;padding:.7rem;border-radius:.45rem}
-input{border:1px solid #828d85}button{border:1px solid #225840;background:#225840;color:#fff;font-weight:650;cursor:pointer}
-small{color:#43554a}#error{color:#8b2626}
-</style></head><body><main><a class="brand" href="/shop">Rifare</a><h1>Sign in to your account</h1>
+<title>Sign in | Rifare</title><style nonce="${nonce}">${shopTheme}
+body { min-height: 100vh; background: radial-gradient(ellipse at top left, #e2efd8, var(--canvas) 56%); }
+main { width: min(100% - 2rem, 29rem); margin: clamp(2rem, 10vh, 6rem) auto; padding: clamp(1.35rem, 4vw, 2.5rem); }
+h1 { font-size: clamp(2.35rem, 5vw, 3.25rem); }
+form { display: grid; gap: 1rem; margin-top: 1.35rem; }
+label { display: grid; gap: .3rem; font-weight: 650; }
+input { width: 100%; }
+small, .back-link { color: var(--muted); }
+.back-link { display: inline-block; margin-top: 1.1rem; }
+#error { color: var(--error); }
+</style></head><body>
+<header class="site-header"><div class="site-header-inner">${shopBrand}</div></header>
+<main class="surface"><h1>Sign in to your account</h1>
 <form method="post" action="${route}"><label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
 <small>Continuing shares your email address with Rifare to sign you into the shop.</small>
 <button type="submit">Sign in and continue</button><div id="error" role="status" hidden></div></form>
-<p><a href="/shop">Back to shop</a></p></main><script nonce="${nonce}">
+<a class="back-link" href="/shop">Back to shop</a></main><script nonce="${nonce}">
 const form = document.querySelector("form");
 const error = document.querySelector("#error");
 const button = form.querySelector("button");
