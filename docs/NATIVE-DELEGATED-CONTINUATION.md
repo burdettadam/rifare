@@ -173,6 +173,19 @@ correlation. Keep the transport key and file in the deployment operator's
 existing private custody. Hosted enablement depends on provider enrollment and
 connected qualification.
 
+For Docker staging, set `RIFARE_STAGING_AUTHORITY_FILE` to the absolute
+host path of the completed private binding and add the
+[delegation overlay](../deploy/compose.staging-delegation.yaml) to the
+[staging Compose configuration](../deploy/compose.staging.yaml). Compose
+sets the container path and mounts the file read-only for Medusa. Use
+the same staging environment and recreate the app, origin and tunnel
+together. Verify staging sign-in and account ownership before submitting
+an approval.
+
+```sh
+docker compose -f deploy/compose.staging.yaml -f deploy/compose.staging-delegation.yaml --profile tunnel up -d --wait --wait-timeout 120 --force-recreate
+```
+
 ### Inputs for connected qualification
 
 The delegated-use operator confirms the selected build, the enabled managed
